@@ -15,8 +15,21 @@ from PIL import Image, ImageDraw
 from labeltastic._vendor.niimprint import PrinterClient
 from labeltastic.contact import SAMPLE_NODE
 from labeltastic.fonts import TEXT_FONTS, _first_font, mixed_len
+from labeltastic.links import (
+    SAMPLE_CHANNEL_URL,
+    SAMPLE_CONNECT_URL,
+    connect_url,
+    parse_channel_url,
+    parse_connect_url,
+)
 from labeltastic.logo import mpwrd_logo
-from labeltastic.profiles import PROFILES, pick_layout, to_printer_orientation, with_label_length
+from labeltastic.profiles import (
+    LABEL_KINDS,
+    PROFILES,
+    pick_layout,
+    to_printer_orientation,
+    with_label_length,
+)
 from labeltastic.render import COMPACT_EDGE_PX, COMPACT_END_PX, band, wrap_two
 
 needs_a_text_font = pytest.mark.skipif(
@@ -201,3 +214,63 @@ def test_the_band_is_pure_black_and_white_even_when_squeezed():
     # 4 dots of black stay either side of the words.
     for x in range(4):
         assert all(img.getpixel((x, y)) == 0 for y in range(26))
+
+
+# --- Connect and channel labels ----------------------------------------------------
+
+
+def subject(kind, url=None):
+    if kind == "connect":
+        return {**SAMPLE_NODE, "connect": parse_connect_url(url or SAMPLE_CONNECT_URL)}
+    if kind == "channel":
+        return parse_channel_url(SAMPLE_CHANNEL_URL)
+    return SAMPLE_NODE
+
+
+KIND_CASES = [
+    (kind, printer, mm)
+    for kind in LABEL_KINDS
+    for printer, mm in (("d110", 30), ("d110", 40), ("b1", 30))
+]
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind,printer,mm", KIND_CASES)
+def test_every_label_fits_its_stock_and_encodes_cleanly(kind, printer, mm):
+    profile = with_label_length(PROFILES[printer], mm)
+    layout = pick_layout(profile, 1, kind)
+    out = to_printer_orientation(layout.render(subject(kind), profile), layout, profile)
+    assert out.width == profile.head_px
+    assert out.height <= profile.die_len_px
+    inked = [p for p in encode(out) if p.type == 0x85]
+    assert inked and not [p for p in inked if p.data[2:5] == b"\x00\x00\x00"]
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("mm", [30, 40])
+def test_the_connect_label_keeps_its_band_on_every_length(mm):
+    # The band is what says scanning connects: unlike the name tag's, it stays on 30 mm.
+    profile = with_label_length(PROFILES["d110"], mm)
+    img = pick_layout(profile, 1, "connect").render(subject("connect"), profile)
+    band_row = img.crop((img.width // 2, 4, img.width - 10, 20))
+    assert band_row.getextrema()[0] < 128 and sum(band_row.tobytes()) < 128 * band_row.width * 16
+
+
+@needs_a_text_font
+def test_a_tcp_connect_label_renders_on_both_printers():
+    url = connect_url("t192.168.1.20")
+    for printer in ("d110", "b1"):
+        profile = PROFILES[printer]
+        layout = pick_layout(profile, 1, "connect")
+        assert layout.render(subject("connect", url), profile).mode == "L"
+
+
+@needs_a_text_font
+def test_the_b1_card_qr_gets_four_dots_per_module():
+    # 188 dots under the one-line band; a keyed contact is 37-41 modules.
+    profile = PROFILES["b1"]
+    img = pick_layout(profile, 1).render(SAMPLE_NODE, profile)
+    assert img.size == (384, 236)
+    qr = img.crop((img.width - 16 - 188, 44, img.width - 16, 44 + 188))
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert ink and ink[2] - ink[0] >= 37 * 4

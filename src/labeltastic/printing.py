@@ -55,11 +55,17 @@ def probe_printer(args):
             close_transport(args, transport)
 
 
+def _kind(args):
+    return getattr(args, "label", "name-tag")
+
+
 def print_label(node, args, profile):
     density = min(args.density, profile.max_density)
     if args.dry_run:
         # no printer, so no RFID: fall back the same way roll_label_type would
-        layout = pick_layout(profile, 1 if args.die_cut else profile.default_label_type)
+        layout = pick_layout(
+            profile, 1 if args.die_cut else profile.default_label_type, _kind(args)
+        )
         img = layout.render(node, profile)
         img.save(args.out)
         print(
@@ -94,7 +100,7 @@ def print_label(node, args, profile):
             if lid is not None and lid != (1 if devicetype in INVERTED_LID else 0):
                 print("  WARNING: printer says its lid is OPEN — press it shut until it clicks")
             client.label_type = roll_label_type(client, args, profile)
-            layout = pick_layout(profile, client.label_type)
+            layout = pick_layout(profile, client.label_type, _kind(args))
             img = to_printer_orientation(layout.render(node, profile), layout, profile, args.flip)
             pv = client.get_protocol_version()
             print(
