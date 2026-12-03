@@ -47,12 +47,37 @@ def qr_image(node, side, min_module_px=2):
     # wants a bigger floor too, or a long name silently buys extra modules
     # instead of the extra dots per module the room was meant for.
     for cut in (None, 32, 24, 16):
-        url = contact_url(node, cut)
-        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=1)
-        qr.add_data(url)
-        qr.make(fit=True)
+        qr = _qr(contact_url(node, cut))
         if (qr.modules_count + 2) * min_module_px <= side:
             break
+    return _qr_canvas(qr, side)
+
+
+class QRTooDense(ValueError):
+    """The link needs more modules than fit at the floor: printing it smaller would
+    not scan, so it isn't printed (design#185 requirement 4)."""
+
+
+def url_qr_image(url, side, min_module_px=2):
+    """A QR for a link with nothing to trim, such as a connect or channel link, in a
+    side x side square. Raises QRTooDense when it won't fit at min_module_px."""
+    qr = _qr(url)
+    if (qr.modules_count + 2) * min_module_px > side:
+        raise QRTooDense(
+            f"the QR needs {qr.modules_count} modules, more than {side} dots hold "
+            f"at {min_module_px} per module"
+        )
+    return _qr_canvas(qr, side)
+
+
+def _qr(url):
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=1)
+    qr.add_data(url)
+    qr.make(fit=True)
+    return qr
+
+
+def _qr_canvas(qr, side):
     # Integer module size that fits the head; label margin supplies the quiet zone.
     qr.box_size = max(1, side // (qr.modules_count + 2))
     img = qr.make_image(fill_color="black", back_color="white").convert("L")

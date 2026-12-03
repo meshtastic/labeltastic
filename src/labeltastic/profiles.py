@@ -8,7 +8,15 @@ from dataclasses import dataclass, replace
 
 from PIL import Image
 
-from .render import render_banner, render_card, render_compact
+from .render import (
+    render_banner,
+    render_card,
+    render_channel_card,
+    render_channel_compact,
+    render_compact,
+    render_connect_card,
+    render_connect_compact,
+)
 
 DOTS_PER_MM = 8  # 203 dpi heads, near enough (7.992 dots/mm)
 
@@ -105,7 +113,21 @@ def roll_label_type(client, args, profile):
     return profile.default_label_type
 
 
-def pick_layout(profile, label_type):
+# What --label can print. The name tag is the profile's own; the others are laid out
+# like it, per printer family. They have no banner: on a D110 roll they print the
+# compact layout at the die-cut length.
+LABEL_KINDS = ("name-tag", "connect", "channel")
+KIND_LAYOUTS = {
+    ("connect", "d110"): Layout(render_connect_compact, 90, "compact connect label"),
+    ("connect", "b1"): Layout(render_connect_card, 0, "connect card 50x30"),
+    ("channel", "d110"): Layout(render_channel_compact, 90, "compact channel label"),
+    ("channel", "b1"): Layout(render_channel_card, 0, "channel card 50x30"),
+}
+
+
+def pick_layout(profile, label_type, kind="name-tag"):
+    if kind != "name-tag":
+        return KIND_LAYOUTS[(kind, profile.name)]
     return profile.die_layout if label_type in (1, 2) else profile.roll_layout
 
 

@@ -18,7 +18,8 @@
 - [SECURITY](SECURITY.md): threat model — the trigger is unauthenticated by design
 
 ## Code
-- [src/labeltastic/render.py](src/labeltastic/render.py): the three badge layouts
+- [src/labeltastic/render.py](src/labeltastic/render.py): the name tag layouts, and the connect and channel labels built on them
+- [src/labeltastic/links.py](src/labeltastic/links.py): connect and channel links, and what their labels say
 - [src/labeltastic/profiles.py](src/labeltastic/profiles.py): printer/stock table, layout
   selection, and rotation onto the head
 - [src/labeltastic/contact.py](src/labeltastic/contact.py): SharedContact URL and the QR
