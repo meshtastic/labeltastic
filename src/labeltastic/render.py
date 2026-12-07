@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Meshtastic contributors
 # SPDX-License-Identifier: GPL-3.0-only
-"""The three badge layouts.
+"""The label layouts: the name tag (banner, compact and card), and the connect
+and channel labels, laid out like the compact tag and the card.
 
 Each renders an 8-bit greyscale label in *reading* orientation; profiles.py
 knows how far to rotate it for the head. See profiles.PROFILES for which
@@ -9,7 +10,7 @@ layout a printer and label stock select.
 
 from PIL import Image, ImageDraw
 
-from .contact import name_lines, qr_image
+from .contact import name_lines, qr_image, url_qr_image
 from .fonts import condensed_font, draw_mixed, fit, is_emoji, mixed_len, text_font
 from .logo import mpwrd_logo
 
@@ -125,6 +126,15 @@ def wrap_lines(d, text, width, size, max_lines):
     return lines if 0 < len(lines) <= max_lines else None
 
 
+def first_fitting(d, lines, width, size):
+    """The first of `lines`, longest first, that fits `width` at `size`, else the
+    last (which fit() will ellipsize). None when there are none."""
+    for line in lines:
+        if mixed_len(d, line, size) <= width:
+            return line
+    return lines[-1] if lines else None
+
+
 def render_compact(node, profile):
     """Name tag for gap-sensed die-cut labels, any length: QR left, then a HELLO MY
     NODE IS band over the names (not on 30 mm, where the names need the height), the
@@ -133,6 +143,30 @@ def render_compact(node, profile):
     A short name that is just an emoji sits on the right, above the mark, like a pin
     on a name tag, and the long name becomes the big line. Long names wrap to two lines rather than shrinking past reading.
     Reads along the feed, same as the banner."""
+    return _compact(node, profile, "HELLO MY NODE IS")
+
+
+def render_connect_compact(node, profile):
+    """The compact tag with the node's connect link as its QR: a SCAN TO CONNECT band
+    on every length, since the band is what says scanning connects (the names shrink
+    to fit under it on 30 mm), and how it connects on the bottom row with the ID.
+    node["connect"] is a links.ConnectLabel."""
+    connect = node["connect"]
+    _, _, nid = name_lines(node)
+    qr = url_qr_image(connect.url, profile.head_px)
+    return _compact(
+        node,
+        profile,
+        "SCAN TO CONNECT",
+        always_band=True,
+        qr=qr,
+        footers=connect.compact_lines(nid),
+    )
+
+
+def _compact(node, profile, header, always_band=False, qr=None, footers=()):
+    """render_compact's layout. `qr` replaces the contact QR, and `footers` the node
+    ID on the bottom row (the first that fits at a readable size)."""
     across, length = profile.head_px, profile.die_len_px
     label = Image.new("L", (length, across), 255)
     d = ImageDraw.Draw(label)
@@ -140,7 +174,7 @@ def render_compact(node, profile):
 
     # qr_image centres the code in an across x across square; keep only its width,
     # ink plus a one-module quiet zone, so the text column gets the slack.
-    qr = qr_image(node, across)
+    qr = qr if qr is not None else qr_image(node, across)
     ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
     if ink:
         qr = qr.crop((max(0, ink[0] - 2), 0, min(across, ink[2] + 2), across))
@@ -148,14 +182,15 @@ def render_compact(node, profile):
     x = COMPACT_END_PX + qr.width + 6
     width = length - x - COMPACT_END_PX
     narrow = width < COMPACT_NARROW_PX
+    shows_band = always_band or not narrow
 
     # On a narrow (30 mm) label the band would leave the names too little room, so
     # they get its height instead; longer labels carry it.
-    if narrow:
-        top = e
-    else:
-        band(label, d, x, e, width, BAND_PX, "HELLO MY NODE IS", 21)
+    if shows_band:
+        band(label, d, x, e, width, BAND_PX, header, 21)
         top = e + BAND_PX
+    else:
+        top = e
 
     logo = mpwrd_logo(COMPACT_LOGO_PX, frame=False)
     label.paste(logo, (length - COMPACT_END_PX - logo.width, across - e - logo.height))
@@ -180,7 +215,8 @@ def render_compact(node, profile):
         flair_w = int(mixed_len(d, flair, flair_size))
         flair_x = length - COMPACT_END_PX - logo.width - 4 - flair_w
         draw_mixed(d, (flair_x, row_y - 1), flair, flair_size, 0)
-        id_text, id_size = fit(d, nid, flair_x - x - 4, 16)
+        bottom = first_fitting(d, footers, flair_x - x - 4, 12) or nid
+        id_text, id_size = fit(d, bottom, flair_x - x - 4, 16)
         draw_mixed(d, (x, row_y), id_text, id_size, 0)
         avail = across - e - row - 2 - top
         for name_size in range(34, 11, -1):
@@ -208,9 +244,12 @@ def render_compact(node, profile):
         text_w = width - flair_w - 6
 
     # Line sizes and centres below the band's (or, narrow, the label's) top edge.
-    if narrow:
+    if narrow and not shows_band:
         big, long_max, wrapped_big, wrapped_line, under = 38, 20, 32, 16, (19, 50, 16, 40)
         alone_max, alone_wrap = 30, 24
+    elif narrow:
+        big, long_max, wrapped_big, wrapped_line, under = 26, 18, 22, 13, (14, 38, 11, 27)
+        alone_max, alone_wrap = 24, 16
     else:
         big, long_max, wrapped_big, wrapped_line, under = 32, 18, 24, 13, (15, 40, 11, 27)
         alone_max, alone_wrap = 26, 18
@@ -246,49 +285,150 @@ def render_compact(node, profile):
             draw_mixed(d, (x, mid), text, size, 0)
 
     # The node ID is what people copy down, so it stays readable.
-    text, size = fit(d, nid, width - logo.width - 6, 16)
+    bottom = first_fitting(d, footers, width - logo.width - 6, 12) or nid
+    text, size = fit(d, bottom, width - logo.width - 6, 16)
     draw_mixed(d, (x, id_y), text, size, 0)
     return label
 
 
-# 7 mm header band. Bigger burns a lot of dots at once: 384x56 is already
-# ~21k, vs the D110 banner's ~10k.
-CARD_BAND_PX = 56
+def render_channel_compact(channel, profile):
+    """A channel QR label for 12 mm die-cut stock, laid out like the name tag: QR
+    left, a JOIN MY MESH band from 40 mm up, the channel's name big, region and
+    preset under it, and on the bottom row what scanning does, beside the mark.
+    `channel` is a links.ChannelLabel. A channel set too dense for 2 dots per module
+    raises QRTooDense rather than printing smaller."""
+    across, length = profile.head_px, profile.die_len_px
+    label = Image.new("L", (length, across), 255)
+    d = ImageDraw.Draw(label)
+    e = COMPACT_EDGE_PX
+
+    qr = url_qr_image(channel.url, across)
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    if ink:
+        qr = qr.crop((max(0, ink[0] - 2), 0, min(across, ink[2] + 2), across))
+    label.paste(qr, (COMPACT_END_PX, 0))
+    x = COMPACT_END_PX + qr.width + 6
+    width = length - x - COMPACT_END_PX
+    narrow = width < COMPACT_NARROW_PX
+
+    if narrow:
+        top = e
+    else:
+        band(label, d, x, e, width, BAND_PX, "JOIN MY MESH", 21)
+        top = e + BAND_PX
+    logo = mpwrd_logo(COMPACT_LOGO_PX, frame=False)
+    label.paste(logo, (length - COMPACT_END_PX - logo.width, across - e - logo.height))
+
+    id_y = across - e - 9
+    title, title_size = fit(d, channel.title, width, 34 if narrow else 30)
+    radio, radio_size = fit(d, channel.radio, width, 18 if narrow else 16)
+    # Name and radio as one block, centred above the bottom row.
+    block = title_size + 4 + radio_size
+    block_top = top + (id_y - 9 - top - block) // 2
+    draw_mixed(d, (x, block_top + title_size // 2), title, title_size, 0)
+    draw_mixed(d, (x, block_top + title_size + 4 + radio_size // 2), radio, radio_size, 0)
+
+    action, action_size = fit(d, channel.action, width - logo.width - 6, 14)
+    draw_mixed(d, (x, id_y), action, action_size, 0)
+    return label
+
+
+# 5 mm header band: one line, so the QR can take the full height under it.
+CARD_BAND_PX = 40
 # 2 mm — the 48 mm head may sit off-centre on 50 mm stock, so keep ink away
 # from both edges and let it clip white.
 CARD_MARGIN_PX = 16
-CARD_QR_PX = 168
-# Bare Ms again, filling the band: the wordmark is only 1/5 of the frame's
-# height, so even here it came out under a millimetre. Rides in the band,
-# costing no space.
-CARD_LOGO_PX = 42
+# Everything under the band less 4 dots top and bottom (188 on 30 mm stock), which
+# gives a keyed contact QR 4 dots per module where 168 gave it 3.
+CARD_QR_INSET_PX = 4
+CARD_MAX_LEN_PX = 236  # 30 mm stock, the length the card is laid out for
+# Bare Ms riding in the band, costing no space.
+CARD_LOGO_PX = 28
+
+
+def card_band(label, d, text):
+    """The card's black band across the top: the mark in white at the left margin,
+    and the text in white, centred on the label but kept clear of the mark."""
+    w = label.width
+    d.rectangle([0, 0, w - 1, CARD_BAND_PX - 1], fill=0)
+    logo = mpwrd_logo(CARD_LOGO_PX, invert=True, frame=False)
+    label.paste(logo, (CARD_MARGIN_PX, (CARD_BAND_PX - CARD_LOGO_PX) // 2))
+    room = w - 2 * (CARD_MARGIN_PX + logo.width + 8)
+    text, size = fit(d, text, room, 24, min_size=10)
+    d.text((w // 2, CARD_BAND_PX // 2), text, font=text_font(size), anchor="mm", fill=255)
+
+
+def card_qr_side(profile):
+    # Capped at the 30 mm card's: taller stock must not grow the QR into the text column.
+    return min(profile.die_len_px, CARD_MAX_LEN_PX) - CARD_BAND_PX - 2 * CARD_QR_INSET_PX
 
 
 def render_card(node, profile):
-    """Landscape card for 50x30 labels: header band on top, name block, QR right.
+    """Landscape card for 50x30 labels: HELLO MY NODE IS band on top, QR right,
+    short name, long name (wrapped to two lines before it is cut) and node ID left.
 
     Unlike the D110 layouts this reads ACROSS the head, so the canvas is already
     in printer orientation and its layout rotation is 0."""
+    side = card_qr_side(profile)
+    return _card(node, profile, "HELLO MY NODE IS", qr_image(node, side, min_module_px=3))
+
+
+def render_connect_card(node, profile):
+    """The card with the node's connect link as its QR, a SCAN TO CONNECT band, and
+    a line under the node ID saying how scanning connects."""
+    connect = node["connect"]
+    qr = url_qr_image(connect.url, card_qr_side(profile), min_module_px=3)
+    return _card(node, profile, "SCAN TO CONNECT", qr, footers=connect.card_lines())
+
+
+def _card(node, profile, header, qr, footers=()):
     w, h = profile.head_px, profile.die_len_px
     label = Image.new("L", (w, h), 255)
     d = ImageDraw.Draw(label)
-
-    d.rectangle([0, 0, w - 1, CARD_BAND_PX - 1], fill=0)
-    cx = w // 2
-    d.text((cx, 19), "HELLO", font=text_font(26), anchor="mm", fill=255)
-    d.text((cx, 43), "MY NODE IS", font=text_font(15), anchor="mm", fill=255)
-    label.paste(
-        mpwrd_logo(CARD_LOGO_PX, invert=True, frame=False),
-        (CARD_MARGIN_PX, (CARD_BAND_PX - CARD_LOGO_PX) // 2),
-    )
-
-    qr_x = w - CARD_MARGIN_PX - CARD_QR_PX
-    label.paste(qr_image(node, CARD_QR_PX, min_module_px=3), (qr_x, CARD_BAND_PX + 6))
+    card_band(label, d, header)
+    qr_x = w - CARD_MARGIN_PX - qr.width
+    label.paste(qr, (qr_x, CARD_BAND_PX + CARD_QR_INSET_PX))
 
     x = CARD_MARGIN_PX
     width = qr_x - 8 - x
     short, long_, nid = name_lines(node)
-    for text, start, y in ((short, 56, 110), (long_, 24, 168), (nid, 20, 206)):
+    # With a footer, everything moves up a little to give it the bottom row.
+    lift = 20 if footers else 0
+    for text, start, y in ((short, 48 if footers else 56, 92 - lift // 2), (nid, 20, 208 - lift)):
+        text, size = fit(d, text, width, start, min_size=12)
+        draw_mixed(d, (x, y), text, size, 0)
+    long_text, long_size = fit(d, long_, width, 24, min_size=12)
+    lines = wrap_two(d, long_, width, 20, 13) if long_size < 16 else None
+    if lines:
+        (a, b), line = lines
+        draw_mixed(d, (x, 157 - lift - (line + 2) // 2), a, line, 0)
+        draw_mixed(d, (x, 157 - lift + (line + 2) // 2), b, line, 0)
+    else:
+        draw_mixed(d, (x, 160 - lift), long_text, long_size, 0)
+    if footers:
+        line = first_fitting(d, footers, width, 15)
+        text, size = fit(d, line, width, 16, min_size=11)
+        draw_mixed(d, (x, 214), text, size, 0)
+    return label
+
+
+def render_channel_card(channel, profile):
+    """The card for a channel set: a JOIN MY MESH band, the QR on the right, and the
+    channel's name, region and preset, and what scanning does on the left."""
+    w, h = profile.head_px, profile.die_len_px
+    label = Image.new("L", (w, h), 255)
+    d = ImageDraw.Draw(label)
+    card_band(label, d, "JOIN MY MESH")
+    qr = url_qr_image(channel.url, card_qr_side(profile))
+    qr_x = w - CARD_MARGIN_PX - qr.width
+    label.paste(qr, (qr_x, CARD_BAND_PX + CARD_QR_INSET_PX))
+    x = CARD_MARGIN_PX
+    width = qr_x - 8 - x
+    for text, start, y in (
+        (channel.title, 44, 90),
+        (channel.radio, 22, 152),
+        (channel.action, 18, 210),
+    ):
         text, size = fit(d, text, width, start, min_size=12)
         draw_mixed(d, (x, y), text, size, 0)
     return label

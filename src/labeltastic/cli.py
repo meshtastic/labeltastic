@@ -29,9 +29,59 @@ import time
 from .contact import SAMPLE_NODE
 from .fonts import HAS_EMOJI
 from .kiosk import Kiosk
+from .links import (
+    SAMPLE_CHANNEL_URL,
+    SAMPLE_CONNECT_URL,
+    connect_url,
+    is_pin,
+    parse_channel_url,
+    parse_connect_url,
+    without_pin,
+)
 from .ports import resolve_ports
 from .printing import print_label, probe_printer
-from .profiles import PROFILES, with_label_length
+from .profiles import LABEL_KINDS, PROFILES, with_label_length
+
+
+def radio_connect_url(interface, args):
+    """The connected radio's connect link: its BLE address (firmware#12281) and fixed
+    PIN when it pairs with one, or the --tcp host. None when neither is known."""
+    from meshtastic.protobuf import config_pb2
+
+    from .provision import ble_address_from_metadata
+
+    if args.tcp:
+        return connect_url(f"t{args.tcp}")
+    bluetooth = interface.localNode.localConfig.bluetooth
+    if not bluetooth.enabled:
+        sys.exit("Bluetooth is off on this radio; pass --tcp or --connect-url")
+    address = ble_address_from_metadata(getattr(interface, "metadata", None))
+    if not address:
+        return None
+    fixed = bluetooth.mode == config_pb2.Config.BluetoothConfig.PairingMode.FIXED_PIN
+    pin = str(bluetooth.fixed_pin) if fixed and is_pin(str(bluetooth.fixed_pin)) else None
+    return connect_url(f"x{address}", pin)
+
+
+def label_subject(node, args, interface=None):
+    """What --label prints: the node itself for a name tag, the node with its connect
+    link for a connect label, or the channel set for a channel label. Without a
+    radio (--sample) the links are canned ones."""
+    if args.label == "connect":
+        url = args.connect_url or (
+            radio_connect_url(interface, args) if interface else SAMPLE_CONNECT_URL
+        )
+        if not url:
+            sys.exit("this radio reports no BLE address (needs firmware#12281); pass --connect-url")
+        if args.no_pin:
+            url = without_pin(url)
+        return {**node, "connect": parse_connect_url(url, args.network)}
+    if args.label == "channel":
+        url = args.channel_url or (
+            interface.localNode.getURL() if interface else SAMPLE_CHANNEL_URL
+        )
+        return parse_channel_url(url)
+    return node
 
 
 def main():
@@ -79,6 +129,35 @@ def main():
         metavar="1-5",
         help="print density, clamped to the model's max",
     )
+    p.add_argument(
+        "--label",
+        choices=LABEL_KINDS,
+        default="name-tag",
+        help="with --test or --sample: a name tag, a connect label (scan to connect to "
+        "the radio) or a channel label (scan to join its channels)",
+    )
+    p.add_argument(
+        "--connect-url",
+        default=None,
+        help="connect link for --label connect (default: the radio's BLE address and "
+        "fixed PIN, or the --tcp host)",
+    )
+    p.add_argument(
+        "--no-pin",
+        action="store_true",
+        help="leave the PIN out of a connect label: anyone who scans one with it can pair",
+    )
+    p.add_argument(
+        "--network",
+        choices=["wifi", "ethernet"],
+        default="wifi",
+        help="what a TCP connect label says the radio is on",
+    )
+    p.add_argument(
+        "--channel-url",
+        default=None,
+        help="channel link for --label channel (default: the radio's channels)",
+    )
     p.add_argument("--cooldown", type=int, default=600, help="per-node cooldown, seconds")
     p.add_argument("--test", action="store_true", help="print a badge for this node and exit")
     p.add_argument(
@@ -89,6 +168,8 @@ def main():
     p.add_argument("--debug", action="store_true", help="hex-dump printer packets")
     args = p.parse_args()
 
+    if args.label != "name-tag" and not (args.test or args.sample):
+        p.error("--label connect and --label channel print once, with --test or --sample")
     if args.rotate == 270:  # --rotate 90 was the default, 270 meant "upside down"
         args.flip = True
     profile = PROFILES[args.printer]
@@ -113,7 +194,7 @@ def main():
         # layout/protocol check with no mesh in the room: skip the radio entirely
         if not args.dry_run:
             resolve_ports(args, need_radio=False)
-        sys.exit(0 if print_label(SAMPLE_NODE, args, profile) else 1)
+        sys.exit(0 if print_label(label_subject(SAMPLE_NODE, args), args, profile) else 1)
 
     resolve_ports(args)
 
@@ -131,7 +212,7 @@ def main():
     print(f"connected as {me.get('user', {}).get('longName', '?')} ({my_num:#x})")
 
     if args.test:
-        ok = print_label(me, args, profile)
+        ok = print_label(label_subject(me, args, interface), args, profile)
         sys.exit(0 if ok else 1)
 
     if not args.dry_run:

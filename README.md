@@ -32,12 +32,13 @@ and the mark bottom-right](docs/printed-badges.jpg)
   | `--printer` | head | labels | layout |
   |---|---|---|---|
   | `d110` (default) | 12 mm / 96 dots | continuous roll, or `--die-cut` labels (30 mm long; others with `--label-length`) | dynamic-length banner, or a compact name tag: QR left, names (under a HELLO MY NODE IS band from 40 mm up), emoji on the right |
-  | `b1` | 48 mm / 384 dots | 50x30 mm die-cut | landscape card: header band, name block, QR right |
+  | `b1` | 48 mm / 384 dots | 50x30 mm die-cut | landscape card: HELLO MY NODE IS band, name block, QR right |
 
   The 50x30 mm stock is 50 mm across the roll and 30 mm along the feed, so
-  the B1 card is laid out across the head instead of along it. Its QR gets
-  3 printer dots per module against the D110's 2, which means full long
-  names survive into the QR payload instead of being truncated.
+  the B1 card is laid out across the head instead of along it. Its band is
+  one line, so the QR takes the full height under it and gets 4 printer dots
+  per module against the D110's 2, which means full long names survive into
+  the QR payload instead of being truncated.
 
   D110 die-cut labels come in several lengths. The compact name tag
   stretches to whichever you load: pass its length along the feed in mm,
@@ -78,6 +79,32 @@ nothing plugged in at all. It writes the PNG (`--out` to redirect) and then
 runs the real bitmap encoder over it, reporting packet count and per-third
 pixel counts — the only check on the wire format you can make without the
 printer in front of you.
+
+### Connect and channel labels
+
+`--label` prints something other than a name tag, once, with `--test` or `--sample`.
+Both are laid out like the name tag on each printer: the compact tag on the D110,
+the card on the B1. These are the layouts the Meshtastic apps print too
+(meshtastic/design#185), so a label looks the same whichever printed it.
+
+- `--label connect`: a SCAN TO CONNECT label for the radio's case. Its QR is the
+  meshtastic/design#177 connect link, which opens the app's connect prompt; the
+  bottom line says how it connects (Bluetooth, Wi-Fi or Ethernet) and whether the
+  PIN is in the code. With `--test` the link is the radio's BLE address
+  (firmware#12281) and fixed PIN, or the `--tcp` host; `--connect-url` gives one,
+  `--network ethernet` says a TCP node is wired, and `--no-pin` leaves the PIN out,
+  since anyone who scans a label with it can pair. The PIN is never printed as text.
+- `--label channel`: a JOIN MY MESH label for a channel set: the first channel's
+  name (the preset's for the default channel), region and preset, and whether
+  scanning adds or replaces the scanner's channels. With `--test` it's the radio's
+  channels; `--channel-url` gives a meshtastic.org/e/# link. A set too dense to scan
+  at 2 dots per module is refused rather than printed smaller.
+
+```bash
+labeltastic --sample --dry-run --label connect --printer b1 --die-cut
+labeltastic --test --label connect --no-pin
+labeltastic --test --label channel --die-cut --label-length 40
+```
 
 If it can't tell the ports apart, it exits with the table and tells you
 what to pass — use the stable names in `/dev/serial/by-id/` for

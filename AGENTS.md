@@ -15,6 +15,7 @@ kiosk.py     mesh DM ──▶ trigger match ──▶ cooldown ──▶ job qu
 printing.py  job ──▶ open printer ──▶ ask the roll what it is ──▶ pick layout ──▶ print
 profiles.py                             roll_label_type ──▶ pick_layout ──▶ to_printer_orientation
 render.py                                                   render_banner / _compact / _card
+                                                            (+ connect and channel labels)
 contact.py                                                  contact_url ──▶ qr_image
 ```
 
@@ -24,7 +25,8 @@ contact.py                                                  contact_url ──�
 | `kiosk.py` | mesh subscriptions, per-node cooldown, job queue, printer/radio watchdogs |
 | `printing.py` | the print sequence, retries, and `dump_packets` for dry runs |
 | `profiles.py` | the printer/stock table, layout selection, rotation onto the head |
-| `render.py` | the three layouts |
+| `render.py` | the name tag layouts, and the connect and channel labels built on them |
+| `links.py` | the connect and channel links, and what their labels say about them |
 | `logo.py` | the M-PWRD mark, drawn from SVG coordinates with PIL primitives |
 | `contact.py` | SharedContact URL, the QR, and the three name lines |
 | `fonts.py` | font lookup, and drawing text that mixes glyphs with emoji |
