@@ -341,6 +341,7 @@ CARD_MARGIN_PX = 16
 # Everything under the band less 4 dots top and bottom (188 on 30 mm stock), which
 # gives a keyed contact QR 4 dots per module where 168 gave it 3.
 CARD_QR_INSET_PX = 4
+CARD_MAX_LEN_PX = 236  # 30 mm stock, the length the card is laid out for
 # Bare Ms riding in the band, costing no space.
 CARD_LOGO_PX = 28
 
@@ -358,7 +359,8 @@ def card_band(label, d, text):
 
 
 def card_qr_side(profile):
-    return profile.die_len_px - CARD_BAND_PX - 2 * CARD_QR_INSET_PX
+    # Capped at the 30 mm card's: taller stock must not grow the QR into the text column.
+    return min(profile.die_len_px, CARD_MAX_LEN_PX) - CARD_BAND_PX - 2 * CARD_QR_INSET_PX
 
 
 def render_card(node, profile):

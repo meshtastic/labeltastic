@@ -266,6 +266,17 @@ def test_a_tcp_connect_label_renders_on_both_printers():
 
 
 @needs_a_text_font
+@pytest.mark.parametrize("kind", LABEL_KINDS)
+def test_taller_b1_stock_keeps_the_card_text_column(kind):
+    # A longer --label-length on the B1 adds blank feed; it must not grow the QR over the names.
+    short, tall = (with_label_length(PROFILES["b1"], mm) for mm in (30, 50))
+    a = pick_layout(short, 1, kind).render(subject(kind), short)
+    b = pick_layout(tall, 1, kind).render(subject(kind), tall)
+    column = (0, 0, a.width // 2, a.height)
+    assert a.crop(column).tobytes() == b.crop(column).tobytes()
+
+
+@needs_a_text_font
 def test_the_b1_card_qr_gets_four_dots_per_module():
     # 188 dots under the one-line band; a keyed contact is 37-41 modules.
     profile = PROFILES["b1"]
