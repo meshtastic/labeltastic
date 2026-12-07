@@ -52,10 +52,12 @@ def radio_connect_url(interface, args):
 
     if args.tcp:
         return connect_url(f"t{args.tcp}")
+    bluetooth = interface.localNode.localConfig.bluetooth
+    if not bluetooth.enabled:
+        sys.exit("Bluetooth is off on this radio; pass --tcp or --connect-url")
     address = ble_address_from_metadata(getattr(interface, "metadata", None))
     if not address:
         return None
-    bluetooth = interface.localNode.localConfig.bluetooth
     fixed = bluetooth.mode == config_pb2.Config.BluetoothConfig.PairingMode.FIXED_PIN
     pin = str(bluetooth.fixed_pin) if fixed and is_pin(str(bluetooth.fixed_pin)) else None
     return connect_url(f"x{address}", pin)

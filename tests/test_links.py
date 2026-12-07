@@ -3,7 +3,7 @@
 """The connect and channel links, and what their labels say."""
 
 import pytest
-from meshtastic.protobuf import apponly_pb2, channel_pb2
+from meshtastic.protobuf import apponly_pb2, channel_pb2, config_pb2
 
 from labeltastic.contact import QRTooDense, url_qr_image
 from labeltastic.links import (
@@ -62,6 +62,15 @@ def test_the_default_channel_is_named_after_its_preset():
     channel = parse_channel_url(SAMPLE_CHANNEL_URL)
     assert (channel.title, channel.radio) == ("LongFast", "US · Default channel")
     assert channel.replaces and channel.action == "Replaces channels"
+
+
+def test_an_unnamed_channel_with_a_private_key_is_not_called_the_default():
+    channels = apponly_pb2.ChannelSet()
+    channels.settings.append(channel_pb2.ChannelSettings(psk=bytes(range(16))))
+    channels.lora_config.use_preset = True
+    channels.lora_config.region = config_pb2.Config.LoRaConfig.RegionCode.US
+    channel = parse_channel_url(channel_url(channels))
+    assert channel.radio == "US"
 
 
 def test_named_channels_added_rather_than_replaced():

@@ -4,6 +4,7 @@
 
 import time
 
+from .contact import QRTooDense
 from .ports import close_transport, open_transport
 from .profiles import pick_layout, roll_label_type, to_printer_orientation
 
@@ -66,7 +67,11 @@ def print_label(node, args, profile):
         layout = pick_layout(
             profile, 1 if args.die_cut else profile.default_label_type, _kind(args)
         )
-        img = layout.render(node, profile)
+        try:
+            img = layout.render(node, profile)
+        except QRTooDense as e:
+            print(f"not printed: {e}")
+            return False
         img.save(args.out)
         print(
             f"dry run: wrote {args.out} ({img.width}x{img.height}, {layout.desc}, "
@@ -121,6 +126,10 @@ def print_label(node, args, profile):
                 client.print_image(img, density=density)
             print("  printed!")
             return True
+        except QRTooDense as e:
+            # the same link fails the same way on a retry
+            print(f"not printed: {e}")
+            return False
         except Exception as e:
             print(f"print attempt {attempt} failed: {e}")
             time.sleep(2)

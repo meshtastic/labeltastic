@@ -17,6 +17,7 @@ from meshtastic.protobuf import apponly_pb2, channel_pb2, config_pb2
 
 BLE_RE = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 DEFAULT_TCP_PORT = 4403
+DEFAULT_PSK = b"\x01"  # firmware's shorthand for the well-known default key
 NETWORK_NAMES = {"bluetooth": "Bluetooth", "wifi": "Wi-Fi", "ethernet": "Ethernet"}
 
 
@@ -129,8 +130,14 @@ def parse_channel_url(url):
     region = config_pb2.Config.LoRaConfig.RegionCode.Name(lora.region)
     first = channels.settings[0].name if channels.settings else ""
     # The preset's default channel is named after it, so say what it is instead of
-    # repeating the name.
-    detail = "Default channel" if not first else (preset if lora.use_preset else "")
+    # repeating the name. Unnamed with any other key is a private channel, not it.
+    default = bool(channels.settings) and not first and channels.settings[0].psk == DEFAULT_PSK
+    if default:
+        detail = "Default channel"
+    elif first and lora.use_preset:
+        detail = preset
+    else:
+        detail = ""
     radio = " · ".join(p for p in (region if region != "UNSET" else "", detail) if p)
     return ChannelLabel(
         url=url,
