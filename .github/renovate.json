@@ -4,6 +4,7 @@
   "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard"],
   "labels": ["dependencies"],
   "pep621": { "enabled": true },
+  "lockFileMaintenance": { "enabled": true, "automerge": true },
   "github-actions": { "pinDigests": true },
   "packageRules": [
     {
