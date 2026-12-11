@@ -368,9 +368,10 @@ class CardSize:
 
     @property
     def qr_side(self):
-        # The 30 mm card's on any shorter stock: taller stock must not grow the QR
-        # into the text column.
-        return self.scaled - self.px(CARD_BAND_PX) - 2 * self.px(CARD_QR_INSET_PX)
+        # Under 80 mm the 30 mm card's at most: taller stock must not grow the QR
+        # into the text column, and shorter stock must not cut it off.
+        rows = self.scaled if self.long else min(self.height, CARD_MAX_LEN_PX)
+        return rows - self.px(CARD_BAND_PX) - 2 * self.px(CARD_QR_INSET_PX)
 
 
 def card_band(label, d, text, size=None):
@@ -470,6 +471,9 @@ ROUND_MARGIN_PX = 10
 # where the circle is wide enough for them.
 ROUND_CAP_PX = 92
 ROUND_BAND_ROW_PX = 40
+# Bare Ms in white, centred in the cap over its words.
+ROUND_LOGO_PX = 28
+ROUND_LOGO_TOP_PX = 18
 ROUND_QR_TOP_PX = 142
 # A keyed contact QR gets 4 dots per module in this, as on the 30 mm card.
 ROUND_QR_SIDE_PX = 188
@@ -480,7 +484,7 @@ ROUND_BOTTOM = (16, 366)
 
 
 class _Round:
-    """What every round label shares: the cap, the QR in the middle, and lines of
+    """What every round label shares: the cap with the mark in it, the QR in the middle, and lines of
     text centred and fitted to the chord of the circle at their own height. The
     canvas reads across the head, like the 30 mm card."""
 
@@ -491,6 +495,8 @@ class _Round:
         self.d = ImageDraw.Draw(self.ink)
         self.qr = qr
         self.d.rectangle([0, 0, self.w - 1, ROUND_CAP_PX - 1], fill=0)
+        logo = mpwrd_logo(ROUND_LOGO_PX, invert=True, frame=False)
+        self.ink.paste(logo, ((self.w - logo.width) // 2, ROUND_LOGO_TOP_PX))
         y = ROUND_CAP_PX - ROUND_BAND_ROW_PX // 2
         text, size = fit(self.d, header, self.room(y, 24), 24, min_size=10)
         self.d.text((self.w // 2, y), text, font=text_font(size), anchor="mm", fill=255)

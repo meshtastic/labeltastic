@@ -325,6 +325,11 @@ def test_a_round_label_prints_nothing_outside_its_circle(kind):
     assert Image.composite(ink, Image.new("L", img.size, 0), outside).getbbox() is None
     # The cap is black inside the circle, right up to its edge.
     assert img.getpixel((192, 12)) < 128 and img.getpixel((60, 88)) < 128
+    # The mark's Ms are white in the cap, 28 dots tall and centred over its words.
+    mark = img.crop((192 - 27, 18, 192 + 27, 46)).point(lambda v: 255 if v >= 128 else 0)
+    assert mark.getbbox() == (0, 0, 54, 28)
+    above = img.crop((192 - 27, 14, 192 + 27, 18))
+    assert above.getextrema()[1] < 128
 
 
 @needs_a_text_font
@@ -334,3 +339,17 @@ def test_the_round_label_qr_gets_four_dots_per_module():
     qr = img.crop((98, 142, 98 + 188, 142 + 188))
     ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
     assert ink and ink[2] - ink[0] >= 37 * 4
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind", ["name-tag", "connect"])
+def test_a_b1_card_on_short_stock_keeps_its_qr_on_the_label(kind):
+    # 25 mm stock is 196 rows: the QR square shrinks to the 148 left under the band
+    # rather than running off the bottom.
+    profile = with_label_length(PROFILES["b1"], 25)
+    img = pick_layout(profile, 1, kind).render(subject(kind), profile)
+    side = 196 - 40 - 2 * 4
+    assert img.height == 196
+    qr = img.crop((384 - 16 - side, 44, 384 - 16, 44 + side))
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert ink and ink[3] <= side - 1 and ink[1] >= 1
