@@ -14,7 +14,7 @@ kiosk.py     mesh DM ──▶ trigger match ──▶ cooldown ──▶ job qu
                               └─ sender unknown? request nodeinfo, print when it answers
 printing.py  job ──▶ open printer ──▶ ask the roll what it is ──▶ pick layout ──▶ print
 profiles.py                             roll_label_type ──▶ pick_layout ──▶ to_printer_orientation
-render.py                                                   render_banner / _compact / _card
+render.py                                                   render_banner / _compact / _card / _round
                                                             (+ connect and channel labels)
 contact.py                                                  contact_url ──▶ qr_image
 ```
@@ -42,7 +42,8 @@ contact.py                                                  contact_url ──�
   printer reports success*. `Profile.__post_init__` refuses the geometry instead.
 - **Layouts are authored in reading orientation, then rotated.** `Layout.rotate_cw` says how
   far. The D110 layouts read along the feed (rotate 90); the B1 card reads across the head
-  (rotate 0) because 50x30 stock is 50 mm across the roll. `to_printer_orientation` is the
+  (rotate 0) because 50x30 stock is 50 mm across the roll, as does the 50 mm round label;
+  from 80 mm up the card reads along the feed (rotate 90). `to_printer_orientation` is the
   only place that rotation happens.
 - **QR modules have a floor in printer dots** (2 on the D110, 3 on the B1's roomier card).
   Below it the thermal print stops scanning. Long names are truncated *inside the QR payload

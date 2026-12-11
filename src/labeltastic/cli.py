@@ -40,7 +40,7 @@ from .links import (
 )
 from .ports import resolve_ports
 from .printing import print_label, probe_printer
-from .profiles import LABEL_KINDS, PROFILES, with_label_length
+from .profiles import LABEL_KINDS, PROFILES, with_label_length, with_round_labels
 
 
 def radio_connect_url(interface, args):
@@ -115,7 +115,13 @@ def main():
         default=None,
         metavar="MM",
         help="die-cut label length along the feed, in mm (default: the printer's stock, "
-        "30 mm on the D110); the compact layout stretches to fit",
+        "30 mm on the D110); the compact layout stretches to fit, and the B1 prints a "
+        "larger card from 80 mm up",
+    )
+    p.add_argument(
+        "--round",
+        action="store_true",
+        help="50 mm round die-cut labels on the B1",
     )
     p.add_argument("--flip", action="store_true", help="rotate 180 if labels come out upside down")
     p.add_argument(
@@ -173,6 +179,10 @@ def main():
     if args.rotate == 270:  # --rotate 90 was the default, 270 meant "upside down"
         args.flip = True
     profile = PROFILES[args.printer]
+    if args.round and (args.printer != "b1" or args.label_length):
+        p.error("--round is the B1's 50 mm round stock, and sets its own length")
+    if args.round:
+        profile = with_round_labels(profile)
     if args.label_length:
         profile = with_label_length(profile, args.label_length)
     if args.density > profile.max_density:

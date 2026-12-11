@@ -79,7 +79,8 @@ jobs:
       - name: Render every layout
         run: |
           set -euo pipefail
-          for args in "--printer d110" "--printer d110 --die-cut" "--printer b1 --die-cut"; do
+          for args in "--printer d110" "--printer d110 --die-cut" "--printer b1 --die-cut" \
+              "--printer b1 --die-cut --label-length 80" "--printer b1 --die-cut --round"; do
             name=$(echo "$args" | tr -d ' -')
             uv run labeltastic --sample --dry-run $args --out "badge-$name.png"
           done

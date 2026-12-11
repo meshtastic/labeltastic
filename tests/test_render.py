@@ -29,6 +29,7 @@ from labeltastic.profiles import (
     pick_layout,
     to_printer_orientation,
     with_label_length,
+    with_round_labels,
 )
 from labeltastic.render import COMPACT_EDGE_PX, COMPACT_END_PX, band, wrap_two
 
@@ -230,14 +231,20 @@ def subject(kind, url=None):
 KIND_CASES = [
     (kind, printer, mm)
     for kind in LABEL_KINDS
-    for printer, mm in (("d110", 30), ("d110", 40), ("b1", 30))
+    for printer, mm in (("d110", 30), ("d110", 40), ("b1", 30), ("b1", 80), ("b1", "round"))
 ]
+
+
+def stock(printer, mm):
+    if mm == "round":
+        return with_round_labels(PROFILES[printer])
+    return with_label_length(PROFILES[printer], mm)
 
 
 @needs_a_text_font
 @pytest.mark.parametrize("kind,printer,mm", KIND_CASES)
 def test_every_label_fits_its_stock_and_encodes_cleanly(kind, printer, mm):
-    profile = with_label_length(PROFILES[printer], mm)
+    profile = stock(printer, mm)
     layout = pick_layout(profile, 1, kind)
     out = to_printer_orientation(layout.render(subject(kind), profile), layout, profile)
     assert out.width == profile.head_px
@@ -285,3 +292,64 @@ def test_the_b1_card_qr_gets_four_dots_per_module():
     qr = img.crop((img.width - 16 - 188, 44, img.width - 16, 44 + 188))
     ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
     assert ink and ink[2] - ink[0] >= 37 * 4
+
+
+@needs_a_text_font
+def test_the_80_mm_card_is_the_30_mm_card_scaled_to_the_head():
+    # Every measure grows by 384/236: the 40-dot band is 65, the 16-dot margin 26, and
+    # the 188-dot QR square 305, where a keyed contact gets 6 dots per module.
+    profile = with_label_length(PROFILES["b1"], 80)
+    layout = pick_layout(profile, 1)
+    img = layout.render(SAMPLE_NODE, profile)
+    assert (img.size, layout.rotate_cw) == ((636, 384), 90)
+    assert [img.getpixel((3, y)) < 128 for y in (0, 64, 65)] == [True, True, False]
+    qr = img.crop((636 - 26 - 305, 65 + 7, 636 - 26, 65 + 7 + 305))
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert ink and ink[2] - ink[0] >= 37 * 6
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind", LABEL_KINDS)
+def test_a_round_label_prints_nothing_outside_its_circle(kind):
+    # The die cut is a 400-dot circle centred on the 384x396 canvas, and ink keeps
+    # 10 dots inside it; a long name and the cap's corners must not reach the liner.
+    profile = stock("b1", "round")
+    node = subject(kind)
+    if kind != "channel":
+        node = {**node, "user": {**node["user"], "longName": "W" * 39}}
+    img = pick_layout(profile, 1, kind).render(node, profile)
+    assert img.size == (384, 396)
+    ink = img.point(lambda v: 255 if v < 128 else 0)
+    outside = Image.new("L", img.size, 255)
+    ImageDraw.Draw(outside).ellipse([192 - 191, 198 - 191, 192 + 191, 198 + 191], fill=0)
+    assert Image.composite(ink, Image.new("L", img.size, 0), outside).getbbox() is None
+    # The cap is black inside the circle, right up to its edge.
+    assert img.getpixel((192, 12)) < 128 and img.getpixel((60, 88)) < 128
+    # The mark's Ms are white in the cap, 28 dots tall and centred over its words.
+    mark = img.crop((192 - 27, 18, 192 + 27, 46)).point(lambda v: 255 if v >= 128 else 0)
+    assert mark.getbbox() == (0, 0, 54, 28)
+    above = img.crop((192 - 27, 14, 192 + 27, 18))
+    assert above.getextrema()[1] < 128
+
+
+@needs_a_text_font
+def test_the_round_label_qr_gets_four_dots_per_module():
+    profile = stock("b1", "round")
+    img = pick_layout(profile, 1).render(SAMPLE_NODE, profile)
+    qr = img.crop((98, 142, 98 + 188, 142 + 188))
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert ink and ink[2] - ink[0] >= 37 * 4
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind", ["name-tag", "connect"])
+def test_a_b1_card_on_short_stock_keeps_its_qr_on_the_label(kind):
+    # 25 mm stock is 196 rows: the QR square shrinks to the 148 left under the band
+    # rather than running off the bottom.
+    profile = with_label_length(PROFILES["b1"], 25)
+    img = pick_layout(profile, 1, kind).render(subject(kind), profile)
+    side = 196 - 40 - 2 * 4
+    assert img.height == 196
+    qr = img.crop((384 - 16 - side, 44, 384 - 16, 44 + side))
+    ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert ink and ink[3] <= side - 1 and ink[1] >= 1

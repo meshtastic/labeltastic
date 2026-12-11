@@ -9,13 +9,18 @@ from dataclasses import dataclass, replace
 from PIL import Image
 
 from .render import (
+    CARD_LONG_LEN_PX,
+    ROUND_MM,
     render_banner,
     render_card,
     render_channel_card,
     render_channel_compact,
+    render_channel_round,
     render_compact,
     render_connect_card,
     render_connect_compact,
+    render_connect_round,
+    render_round,
 )
 
 DOTS_PER_MM = 8  # 203 dpi heads, near enough (7.992 dots/mm)
@@ -46,6 +51,7 @@ class Profile:
     max_density: int
     min_protocol: int  # force the v3+ print path even if the printer lies
     desc: str
+    round_die: bool = False  # the die-cut labels are circles (--round)
 
     def __post_init__(self):
         # _encode_image_counted splits the black-pixel counts over thirds of the
@@ -81,7 +87,7 @@ PROFILES = {
         default_label_type=1,  # 50x30 is die-cut; type 3 would drift every label
         max_density=5,
         min_protocol=3,
-        desc="48 mm head, 50x30 mm die-cut labels",
+        desc="48 mm head, 50 mm wide die-cut labels: 30 mm, 80 mm or 50 mm round",
     ),
 }
 
@@ -94,6 +100,13 @@ def with_label_length(profile, mm):
     """The profile for die-cut labels `mm` long along the feed (the 30 in the D110's
     "30x15"), instead of the stock it assumes."""
     return replace(profile, die_len_px=round(mm * DOTS_PER_MM) - DIE_SLACK_PX)
+
+
+def with_round_labels(profile):
+    """The profile for 50 mm round die-cut labels, which only the B1 runs."""
+    if profile.name != "b1":
+        raise ValueError(f"round labels are 50 mm stock, which the {profile.name} does not take")
+    return replace(with_label_length(profile, ROUND_MM), round_die=True)
 
 
 def roll_label_type(client, args, profile):
@@ -125,7 +138,25 @@ KIND_LAYOUTS = {
 }
 
 
+# The B1's other die-cut stock. A card from 80 mm up reads along the feed, so it
+# turns onto the head like the D110's layouts; a round label reads across it.
+B1_LONG_LAYOUTS = {
+    "name-tag": Layout(render_card, 90, "card 50x80"),
+    "connect": Layout(render_connect_card, 90, "connect card 50x80"),
+    "channel": Layout(render_channel_card, 90, "channel card 50x80"),
+}
+B1_ROUND_LAYOUTS = {
+    "name-tag": Layout(render_round, 0, "round name tag"),
+    "connect": Layout(render_connect_round, 0, "round connect label"),
+    "channel": Layout(render_channel_round, 0, "round channel label"),
+}
+
+
 def pick_layout(profile, label_type, kind="name-tag"):
+    if profile.name == "b1" and profile.round_die:
+        return B1_ROUND_LAYOUTS[kind]
+    if profile.name == "b1" and profile.die_len_px >= CARD_LONG_LEN_PX:
+        return B1_LONG_LAYOUTS[kind]
     if kind != "name-tag":
         return KIND_LAYOUTS[(kind, profile.name)]
     return profile.die_layout if label_type in (1, 2) else profile.roll_layout
