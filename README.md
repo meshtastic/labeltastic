@@ -32,13 +32,17 @@ and the mark bottom-right](docs/printed-badges.jpg)
   | `--printer` | head | labels | layout |
   |---|---|---|---|
   | `d110` (default) | 12 mm / 96 dots | continuous roll, or `--die-cut` labels (30 mm long; others with `--label-length`) | dynamic-length banner, or a compact name tag: QR left, names (under a HELLO MY NODE IS band from 40 mm up), emoji on the right |
-  | `b1` | 48 mm / 384 dots | 50x30 mm die-cut | landscape card: HELLO MY NODE IS band, name block, QR right |
+  | `b1` | 48 mm / 384 dots | 50 mm wide die-cut: 50x30, 50x80 with `--label-length 80`, 50 mm round with `--round` | landscape card: HELLO MY NODE IS band, name block, QR right; a round label has the band as a cap, the short name over the QR and the rest under it |
 
   The 50x30 mm stock is 50 mm across the roll and 30 mm along the feed, so
   the B1 card is laid out across the head instead of along it. Its band is
   one line, so the QR takes the full height under it and gets 4 printer dots
   per module against the D110's 2, which means full long names survive into
   the QR payload instead of being truncated.
+
+  From 80 mm up the card is the same one scaled to the head and read along
+  the feed, like the D110's labels. A 50 mm round label keeps every line
+  inside the circle, cut to its width at that height.
 
   D110 die-cut labels come in several lengths. The compact name tag
   stretches to whichever you load: pass its length along the feed in mm,

@@ -18,6 +18,8 @@ from labeltastic.profiles import (
     pick_layout,
     roll_label_type,
     to_printer_orientation,
+    with_label_length,
+    with_round_labels,
 )
 
 
@@ -128,3 +130,23 @@ def test_flip_adds_180_degrees():
     flipped = to_printer_orientation(img, dummy_layout(0), profile, flip=True)
     assert flipped.getpixel((383, 99)) == 0
     assert flipped.getpixel((0, 0)) == 255
+
+
+def test_the_b1_picks_its_layout_by_the_stock_loaded():
+    # 50x30 reads across the head; from 80 mm the card turns to read along the feed;
+    # a round label reads across it again.
+    b1 = PROFILES["b1"]
+    picked = [
+        pick_layout(profile, 1, "connect")
+        for profile in (b1, with_label_length(b1, 80), with_round_labels(b1))
+    ]
+    assert [(layout.render.__name__, layout.rotate_cw) for layout in picked] == [
+        ("render_connect_card", 0),
+        ("render_connect_card", 90),
+        ("render_connect_round", 0),
+    ]
+
+
+def test_round_labels_are_refused_on_a_printer_that_cannot_take_them():
+    with pytest.raises(ValueError, match="round labels"):
+        with_round_labels(PROFILES["d110"])

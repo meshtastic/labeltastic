@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Meshtastic contributors
 # SPDX-License-Identifier: GPL-3.0-only
-"""The label layouts: the name tag (banner, compact and card), and the connect
-and channel labels, laid out like the compact tag and the card.
+"""The label layouts: the name tag (banner, compact, card and round), and the
+connect and channel labels, laid out like the compact tag, the card and the round
+label.
 
 Each renders an 8-bit greyscale label in *reading* orientation; profiles.py
 knows how far to rotate it for the head. See profiles.PROFILES for which
@@ -344,31 +345,59 @@ CARD_QR_INSET_PX = 4
 CARD_MAX_LEN_PX = 236  # 30 mm stock, the length the card is laid out for
 # Bare Ms riding in the band, costing no space.
 CARD_LOGO_PX = 28
+# 80 mm stock and longer: the same card read along the feed, as tall as the head.
+CARD_LONG_LEN_PX = 636
 
 
-def card_band(label, d, text):
+class CardSize:
+    """A card's canvas in reading orientation. Every measure in the card code is the
+    30 mm card's, 236 dots tall; `px` scales one to this card's height. A label from
+    80 mm up reads along the feed, so its card is the head's 384 dots tall and every
+    measure grows by 384/236. Shorter stock gets the 30 mm card as it is."""
+
+    def __init__(self, profile):
+        self.long = profile.die_len_px >= CARD_LONG_LEN_PX
+        if self.long:
+            self.width, self.height = profile.die_len_px, profile.head_px
+        else:
+            self.width, self.height = profile.head_px, profile.die_len_px
+        self.scaled = self.height if self.long else CARD_MAX_LEN_PX
+
+    def px(self, base):
+        return (base * self.scaled + CARD_MAX_LEN_PX // 2) // CARD_MAX_LEN_PX
+
+    @property
+    def qr_side(self):
+        # The 30 mm card's on any shorter stock: taller stock must not grow the QR
+        # into the text column.
+        return self.scaled - self.px(CARD_BAND_PX) - 2 * self.px(CARD_QR_INSET_PX)
+
+
+def card_band(label, d, text, size=None):
     """The card's black band across the top: the mark in white at the left margin,
     and the text in white, centred on the label but kept clear of the mark."""
+    px = size.px if size else (lambda v: v)
     w = label.width
-    d.rectangle([0, 0, w - 1, CARD_BAND_PX - 1], fill=0)
-    logo = mpwrd_logo(CARD_LOGO_PX, invert=True, frame=False)
-    label.paste(logo, (CARD_MARGIN_PX, (CARD_BAND_PX - CARD_LOGO_PX) // 2))
-    room = w - 2 * (CARD_MARGIN_PX + logo.width + 8)
-    text, size = fit(d, text, room, 24, min_size=10)
-    d.text((w // 2, CARD_BAND_PX // 2), text, font=text_font(size), anchor="mm", fill=255)
+    band_h, margin = px(CARD_BAND_PX), px(CARD_MARGIN_PX)
+    d.rectangle([0, 0, w - 1, band_h - 1], fill=0)
+    logo = mpwrd_logo(px(CARD_LOGO_PX), invert=True, frame=False)
+    label.paste(logo, (margin, (band_h - logo.height) // 2))
+    room = w - 2 * (margin + logo.width + px(8))
+    text, text_size = fit(d, text, room, px(24), min_size=px(10))
+    d.text((w // 2, band_h // 2), text, font=text_font(text_size), anchor="mm", fill=255)
 
 
 def card_qr_side(profile):
-    # Capped at the 30 mm card's: taller stock must not grow the QR into the text column.
-    return min(profile.die_len_px, CARD_MAX_LEN_PX) - CARD_BAND_PX - 2 * CARD_QR_INSET_PX
+    return CardSize(profile).qr_side
 
 
 def render_card(node, profile):
-    """Landscape card for 50x30 labels: HELLO MY NODE IS band on top, QR right,
+    """Landscape card for 50 mm wide labels: HELLO MY NODE IS band on top, QR right,
     short name, long name (wrapped to two lines before it is cut) and node ID left.
 
-    Unlike the D110 layouts this reads ACROSS the head, so the canvas is already
-    in printer orientation and its layout rotation is 0."""
+    On 50x30 stock this reads ACROSS the head, unlike the D110 layouts, so the
+    canvas is already in printer orientation and its layout rotation is 0. From
+    80 mm up it reads along the feed and turns like them."""
     side = card_qr_side(profile)
     return _card(node, profile, "HELLO MY NODE IS", qr_image(node, side, min_module_px=3))
 
@@ -381,54 +410,147 @@ def render_connect_card(node, profile):
     return _card(node, profile, "SCAN TO CONNECT", qr, footers=connect.card_lines())
 
 
-def _card(node, profile, header, qr, footers=()):
-    w, h = profile.head_px, profile.die_len_px
-    label = Image.new("L", (w, h), 255)
+def _card_canvas(profile, header, qr):
+    """The canvas with the band and the QR on it, and where the text column runs."""
+    size = CardSize(profile)
+    px = size.px
+    label = Image.new("L", (size.width, size.height), 255)
     d = ImageDraw.Draw(label)
-    card_band(label, d, header)
-    qr_x = w - CARD_MARGIN_PX - qr.width
-    label.paste(qr, (qr_x, CARD_BAND_PX + CARD_QR_INSET_PX))
+    card_band(label, d, header, size)
+    qr_x = size.width - px(CARD_MARGIN_PX) - qr.width
+    label.paste(qr, (qr_x, px(CARD_BAND_PX) + px(CARD_QR_INSET_PX)))
+    x = px(CARD_MARGIN_PX)
+    return label, d, px, x, qr_x - px(8) - x
 
-    x = CARD_MARGIN_PX
-    width = qr_x - 8 - x
+
+def _card(node, profile, header, qr, footers=()):
+    label, d, px, x, width = _card_canvas(profile, header, qr)
     short, long_, nid = name_lines(node)
     # With a footer, everything moves up a little to give it the bottom row.
     lift = 20 if footers else 0
     for text, start, y in ((short, 48 if footers else 56, 92 - lift // 2), (nid, 20, 208 - lift)):
-        text, size = fit(d, text, width, start, min_size=12)
-        draw_mixed(d, (x, y), text, size, 0)
-    long_text, long_size = fit(d, long_, width, 24, min_size=12)
-    lines = wrap_two(d, long_, width, 20, 13) if long_size < 16 else None
+        text, size = fit(d, text, width, px(start), min_size=px(12))
+        draw_mixed(d, (x, px(y)), text, size, 0)
+    long_text, long_size = fit(d, long_, width, px(24), min_size=px(12))
+    lines = wrap_two(d, long_, width, px(20), px(13)) if long_size < px(16) else None
     if lines:
         (a, b), line = lines
-        draw_mixed(d, (x, 157 - lift - (line + 2) // 2), a, line, 0)
-        draw_mixed(d, (x, 157 - lift + (line + 2) // 2), b, line, 0)
+        half = (line + px(2)) // 2
+        draw_mixed(d, (x, px(157 - lift) - half), a, line, 0)
+        draw_mixed(d, (x, px(157 - lift) + half), b, line, 0)
     else:
-        draw_mixed(d, (x, 160 - lift), long_text, long_size, 0)
+        draw_mixed(d, (x, px(160 - lift)), long_text, long_size, 0)
     if footers:
-        line = first_fitting(d, footers, width, 15)
-        text, size = fit(d, line, width, 16, min_size=11)
-        draw_mixed(d, (x, 214), text, size, 0)
+        line = first_fitting(d, footers, width, px(15))
+        text, size = fit(d, line, width, px(16), min_size=px(11))
+        draw_mixed(d, (x, px(214)), text, size, 0)
     return label
 
 
 def render_channel_card(channel, profile):
     """The card for a channel set: a JOIN MY MESH band, the QR on the right, and the
     channel's name, region and preset, and what scanning does on the left."""
-    w, h = profile.head_px, profile.die_len_px
-    label = Image.new("L", (w, h), 255)
-    d = ImageDraw.Draw(label)
-    card_band(label, d, "JOIN MY MESH")
     qr = url_qr_image(channel.url, card_qr_side(profile))
-    qr_x = w - CARD_MARGIN_PX - qr.width
-    label.paste(qr, (qr_x, CARD_BAND_PX + CARD_QR_INSET_PX))
-    x = CARD_MARGIN_PX
-    width = qr_x - 8 - x
+    label, d, px, x, width = _card_canvas(profile, "JOIN MY MESH", qr)
     for text, start, y in (
         (channel.title, 44, 90),
         (channel.radio, 22, 152),
         (channel.action, 18, 210),
     ):
-        text, size = fit(d, text, width, start, min_size=12)
-        draw_mixed(d, (x, y), text, size, 0)
+        text, size = fit(d, text, width, px(start), min_size=px(12))
+        draw_mixed(d, (x, px(y)), text, size, 0)
     return label
+
+
+# The round die-cut label on 50 mm wide stock, by its diameter.
+ROUND_MM = 50
+# 1.25 mm: ink keeps this far inside the die cut.
+ROUND_MARGIN_PX = 10
+# The black cap across the top of the circle. Its words sit in the lower 40 dots,
+# where the circle is wide enough for them.
+ROUND_CAP_PX = 92
+ROUND_BAND_ROW_PX = 40
+ROUND_QR_TOP_PX = 142
+# A keyed contact QR gets 4 dots per module in this, as on the 30 mm card.
+ROUND_QR_SIDE_PX = 188
+# (largest size, vertical centre) of the line over the QR and the two under it.
+ROUND_TITLE = (40, 118)
+ROUND_MIDDLE = (20, 342)
+ROUND_BOTTOM = (16, 366)
+
+
+class _Round:
+    """What every round label shares: the cap, the QR in the middle, and lines of
+    text centred and fitted to the chord of the circle at their own height. The
+    canvas reads across the head, like the 30 mm card."""
+
+    def __init__(self, profile, header, qr):
+        self.w, self.h = profile.head_px, profile.die_len_px
+        self.radius = ROUND_MM * 8 // 2 - ROUND_MARGIN_PX
+        self.ink = Image.new("L", (self.w, self.h), 255)
+        self.d = ImageDraw.Draw(self.ink)
+        self.qr = qr
+        self.d.rectangle([0, 0, self.w - 1, ROUND_CAP_PX - 1], fill=0)
+        y = ROUND_CAP_PX - ROUND_BAND_ROW_PX // 2
+        text, size = fit(self.d, header, self.room(y, 24), 24, min_size=10)
+        self.d.text((self.w // 2, y), text, font=text_font(size), anchor="mm", fill=255)
+
+    def room(self, y, size):
+        """The width inside the circle of a line `size` tall centred at `y`: the
+        shorter of the chords at its top and bottom."""
+        reach = max(abs(y - size // 2 - self.h // 2), abs(y + size // 2 - self.h // 2))
+        if reach >= self.radius:
+            return 0
+        return 2 * int((self.radius**2 - reach**2) ** 0.5)
+
+    def line(self, text, start_and_y):
+        start, y = start_and_y
+        text, size = fit(self.d, text, self.room(y, start), start, min_size=12)
+        x = round((self.w - mixed_len(self.d, text, size)) / 2)
+        draw_mixed(self.d, (x, y), text, size, 0)
+
+    def label(self):
+        # Nothing but the QR prints outside the circle, so the cap ends at the die cut.
+        cx, cy, r = self.w // 2, self.h // 2, self.radius
+        inside = Image.new("L", self.ink.size, 0)
+        ImageDraw.Draw(inside).ellipse([cx - r, cy - r, cx + r - 1, cy + r - 1], fill=255)
+        label = Image.composite(self.ink, Image.new("L", self.ink.size, 255), inside)
+        label.paste(self.qr, ((self.w - self.qr.width) // 2, ROUND_QR_TOP_PX))
+        return label
+
+
+def render_round(node, profile):
+    """Name tag for 50 mm round labels: a HELLO MY NODE IS cap across the top, the
+    short name over the QR, the long name and the node ID under it."""
+    qr = qr_image(node, ROUND_QR_SIDE_PX, min_module_px=3)
+    return _round(node, profile, "HELLO MY NODE IS", qr)
+
+
+def render_connect_round(node, profile):
+    """The round tag with the node's connect link as its QR and a SCAN TO CONNECT cap.
+    How scanning connects takes the node ID's line, with the ID when both fit."""
+    connect = node["connect"]
+    _, _, nid = name_lines(node)
+    qr = url_qr_image(connect.url, ROUND_QR_SIDE_PX, min_module_px=3)
+    return _round(node, profile, "SCAN TO CONNECT", qr, footers=connect.compact_lines(nid))
+
+
+def _round(node, profile, header, qr, footers=()):
+    tag = _Round(profile, header, qr)
+    short, long_, nid = name_lines(node)
+    size, y = ROUND_BOTTOM
+    bottom = first_fitting(tag.d, footers, tag.room(y, size), size) or nid
+    tag.line(short, ROUND_TITLE)
+    tag.line(long_, ROUND_MIDDLE)
+    tag.line(bottom, ROUND_BOTTOM)
+    return tag.label()
+
+
+def render_channel_round(channel, profile):
+    """A channel set on a 50 mm round label: a JOIN MY MESH cap, the channel's name
+    over the QR, region and preset and what scanning does under it."""
+    tag = _Round(profile, "JOIN MY MESH", url_qr_image(channel.url, ROUND_QR_SIDE_PX))
+    tag.line(channel.title, ROUND_TITLE)
+    tag.line(channel.radio, ROUND_MIDDLE)
+    tag.line(channel.action, ROUND_BOTTOM)
+    return tag.label()
