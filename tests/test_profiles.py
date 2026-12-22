@@ -133,8 +133,8 @@ def test_flip_adds_180_degrees():
 
 
 def test_the_b1_picks_its_layout_by_the_stock_loaded():
-    # 50x30 reads across the head, and so does the 50x70 badge; from 80 mm the card
-    # turns to read along the feed; a round label reads across it again.
+    # 50x30 reads across the head; the 50x70 badge and, from 80 mm, the card turn to
+    # read along the feed; a round label reads across it again.
     b1 = PROFILES["b1"]
     picked = [
         pick_layout(profile, 1, "connect")
@@ -147,7 +147,7 @@ def test_the_b1_picks_its_layout_by_the_stock_loaded():
     ]
     assert [(layout.render.__name__, layout.rotate_cw) for layout in picked] == [
         ("render_connect_card", 0),
-        ("render_connect_badge", 0),
+        ("render_connect_badge", 90),
         ("render_connect_card", 90),
         ("render_connect_round", 0),
     ]

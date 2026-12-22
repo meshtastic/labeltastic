@@ -149,11 +149,11 @@ B1_LONG_LAYOUTS = {
     "connect": Layout(render_connect_card, 90, "connect card 50x80"),
     "channel": Layout(render_channel_card, 90, "channel card 50x80"),
 }
-# 50x70 and the like: an upright badge, read across the head like the 30 mm card.
+# 50x70 and the like: a landscape badge like a stick-on name tag, read along the feed.
 B1_BADGE_LAYOUTS = {
-    "name-tag": Layout(render_badge, 0, "badge 50x70"),
-    "connect": Layout(render_connect_badge, 0, "connect badge 50x70"),
-    "channel": Layout(render_channel_badge, 0, "channel badge 50x70"),
+    "name-tag": Layout(render_badge, 90, "badge 50x70"),
+    "connect": Layout(render_connect_badge, 90, "connect badge 50x70"),
+    "channel": Layout(render_channel_badge, 90, "channel badge 50x70"),
 }
 B1_ROUND_LAYOUTS = {
     "name-tag": Layout(render_round, 0, "round name tag"),
