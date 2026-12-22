@@ -560,3 +560,131 @@ def render_channel_round(channel, profile):
     tag.line(channel.radio, ROUND_MIDDLE)
     tag.line(channel.action, ROUND_BOTTOM)
     return tag.label()
+
+
+# The upright badge on 50 mm wide stock from 60 mm long (50x70 is the one sold), read
+# across the head like the 30 mm card. Below 60 mm the card's landscape layout fits
+# better; from 80 mm the long card takes over.
+BADGE_MIN_LEN_PX = 476
+# 2 mm each side, as on the card: the 48 mm head may sit off-centre on 50 mm stock.
+BADGE_MARGIN_PX = 16
+# Rows kept clear at the far end, where the gap sensor's slack lands. The header band
+# runs to the top edge, as the card's does: a few rows lost there only trim black.
+BADGE_END_PX = 8
+# The header band: a big word over a small line, like a stick-on HELLO badge.
+BADGE_BAND_PX = 104
+BADGE_HEADLINE = (60, 44)  # largest size, vertical centre
+BADGE_SUBLINE = (24, 86)
+# The bottom row: the node ID (or what scanning does) at the left, the mark at the right.
+BADGE_ROW_PX = 30
+BADGE_LOGO_PX = 22
+# Extra lines over the bottom row (a connect label's), each this tall.
+BADGE_FOOTER_PX = 28
+# Space above and below the QR. What's left between gives a contact QR on 50x70 about
+# 236 dots, 5 per module for a keyed contact.
+BADGE_QR_GAP_PX = 6
+
+
+class _Badge:
+    """What every badge shares: the header band, centred lines under it, a QR as big as
+    the space left over, and the bottom row with the mark."""
+
+    def __init__(self, profile, headline, subline):
+        self.w, self.h = profile.head_px, profile.die_len_px
+        self.ink = Image.new("L", (self.w, self.h), 255)
+        self.d = ImageDraw.Draw(self.ink)
+        self.room = self.w - 2 * BADGE_MARGIN_PX
+        self.d.rectangle([0, 0, self.w - 1, BADGE_BAND_PX - 1], fill=0)
+        for text, (start, y) in ((headline, BADGE_HEADLINE), (subline, BADGE_SUBLINE)):
+            text, size = fit(self.d, text, self.room, start, min_size=12)
+            self.d.text((self.w // 2, y), text, font=text_font(size), anchor="mm", fill=255)
+        self.row_y = self.h - BADGE_END_PX - BADGE_ROW_PX // 2
+        logo = mpwrd_logo(BADGE_LOGO_PX, frame=False)
+        self.logo_w = logo.width
+        self.ink.paste(logo, (self.w - BADGE_MARGIN_PX - logo.width, self.row_y - logo.height // 2))
+
+    def centred(self, text, size, y):
+        x = round((self.w - mixed_len(self.d, text, size)) / 2)
+        draw_mixed(self.d, (x, y), text, size, 0)
+
+    def line(self, text, start, y, min_size=12):
+        """`text` centred at `y`, as large as fits from `start`; its size."""
+        text, size = fit(self.d, text, self.room, start, min_size=min_size)
+        self.centred(text, size, y)
+        return size
+
+    def name(self, text, start, top, wrap_below, wrap_start, wrap_min):
+        """A name centred under `top`, on two lines rather than below `wrap_below`.
+        Returns the row under it."""
+        _, size = fit(self.d, text, self.room, start, min_size=wrap_min)
+        lines = (
+            wrap_two(self.d, text, self.room, wrap_start, wrap_min) if size < wrap_below else None
+        )
+        if lines:
+            (a, b), size = lines
+            self.centred(a, size, top + size // 2 + 2)
+            self.centred(b, size, top + size + 4 + size // 2 + 2)
+            return top + 2 * size + 8
+        self.line(text, start, top + start // 2 + 2, min_size=wrap_min)
+        return top + start + 4
+
+    def bottom_row(self, lines, footers=()):
+        """The bottom row's text beside the mark (the first of `lines` that fits), and
+        over it the first of `footers` that fits, centred."""
+        width = self.room - self.logo_w - 8
+        text = first_fitting(self.d, lines, width, 16)
+        text, size = fit(self.d, text, width, 22, min_size=12)
+        draw_mixed(self.d, (BADGE_MARGIN_PX, self.row_y), text, size, 0)
+        y = self.row_y - BADGE_ROW_PX // 2 - BADGE_FOOTER_PX // 2
+        if footers:
+            self.line(first_fitting(self.d, footers, self.room, 16), 22, y)
+
+    def qr_bottom(self, footer_lines):
+        return self.row_y - BADGE_ROW_PX // 2 - footer_lines * BADGE_FOOTER_PX - BADGE_QR_GAP_PX
+
+    def qr_side(self, top, footer_lines=0):
+        return min(self.room, self.qr_bottom(footer_lines) - top - BADGE_QR_GAP_PX)
+
+    def paste_qr(self, qr, top):
+        self.ink.paste(qr, ((self.w - qr.width) // 2, top + BADGE_QR_GAP_PX))
+        return self.ink
+
+
+BADGE_NAME_TOP_PX = BADGE_BAND_PX + 12
+
+
+def render_badge(node, profile):
+    """Upright name tag for 50x70 labels: a HELLO / MY NODE IS band, the short name as
+    big as it fits, the long name (on two lines before it shrinks past reading), the
+    contact QR as large as the rest allows, and the node ID and mark along the bottom."""
+    badge = _Badge(profile, "HELLO", "MY NODE IS")
+    short, long_, nid = name_lines(node)
+    y = badge.name(short, 96, BADGE_NAME_TOP_PX, 40, 64, 40)
+    y = badge.name(long_, 36, y, 26, 30, 18)
+    badge.bottom_row([nid])
+    side = badge.qr_side(y)
+    return badge.paste_qr(qr_image(node, side, min_module_px=4), y)
+
+
+def render_connect_badge(node, profile):
+    """The badge with the node's connect link as its QR, a SCAN / TO CONNECT band, and a
+    line over the bottom row saying how scanning connects."""
+    connect = node["connect"]
+    badge = _Badge(profile, "SCAN", "TO CONNECT")
+    short, long_, nid = name_lines(node)
+    y = badge.name(short, 80, BADGE_NAME_TOP_PX, 40, 56, 36)
+    y = badge.name(long_, 32, y, 24, 26, 16)
+    badge.bottom_row([nid], connect.card_lines())
+    qr = url_qr_image(connect.url, badge.qr_side(y, 1), min_module_px=3)
+    return badge.paste_qr(qr, y)
+
+
+def render_channel_badge(channel, profile):
+    """A channel set on 50x70: a JOIN / MY MESH band, the channel's name big, region and
+    preset under it, the QR, and what scanning does along the bottom."""
+    badge = _Badge(profile, "JOIN", "MY MESH")
+    y = badge.name(channel.title, 64, BADGE_NAME_TOP_PX, 32, 44, 22)
+    y += badge.line(channel.radio, 30, y + 15) // 2 + 20
+    badge.bottom_row([channel.action])
+    qr = url_qr_image(channel.url, badge.qr_side(y), min_module_px=3)
+    return badge.paste_qr(qr, y)

@@ -231,7 +231,14 @@ def subject(kind, url=None):
 KIND_CASES = [
     (kind, printer, mm)
     for kind in LABEL_KINDS
-    for printer, mm in (("d110", 30), ("d110", 40), ("b1", 30), ("b1", 80), ("b1", "round"))
+    for printer, mm in (
+        ("d110", 30),
+        ("d110", 40),
+        ("b1", 30),
+        ("b1", 70),
+        ("b1", 80),
+        ("b1", "round"),
+    )
 ]
 
 
@@ -306,6 +313,36 @@ def test_the_80_mm_card_is_the_30_mm_card_scaled_to_the_head():
     qr = img.crop((636 - 26 - 305, 65 + 7, 636 - 26, 65 + 7 + 305))
     ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
     assert ink and ink[2] - ink[0] >= 37 * 6
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind", LABEL_KINDS)
+def test_the_50x70_badge_is_upright_and_keeps_its_margins(kind):
+    # Read across the head like the 30 mm card: 384 x 556, a black band along the top,
+    # and under it nothing within 2 mm of either side or 1 mm of the far end, even for
+    # a long name that has to shrink.
+    profile = with_label_length(PROFILES["b1"], 70)
+    layout = pick_layout(profile, 1, kind)
+    node = subject(kind)
+    if kind != "channel":
+        node = {**node, "user": {**node["user"], "longName": "W" * 39}}
+    img = layout.render(node, profile)
+    assert (img.size, layout.rotate_cw) == ((384, 556), 0)
+    assert img.getpixel((2, 2)) < 128 and img.getpixel((381, 101)) < 128
+    body = img.crop((0, 104, 384, 556)).point(lambda v: 255 if v < 128 else 0)
+    left, _, right, bottom = body.getbbox()
+    assert left >= 16 and right <= 384 - 16 and 104 + bottom <= 556 - 8
+
+
+@needs_a_text_font
+def test_the_50x70_badge_qr_gets_five_dots_per_module():
+    # The QR takes what the names leave, 236 dots for the sample: a keyed contact gets
+    # 5 dots per module, against the 30 mm card's 4.
+    profile = with_label_length(PROFILES["b1"], 70)
+    img = pick_layout(profile, 1).render(SAMPLE_NODE, profile)
+    qr = img.crop((16, 260, 368, 520)).point(lambda v: 255 if v < 128 else 0)
+    left, _, right, _ = qr.getbbox()
+    assert right - left >= 37 * 5
 
 
 @needs_a_text_font
