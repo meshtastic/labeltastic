@@ -688,7 +688,7 @@ def render_channel_badge(channel, profile):
     """A channel set on 50x70: a JOIN / MY MESH band, region and preset the full width
     under it, the channel's name big on the left and the QR on the right, and what scanning
     does in the bottom strip."""
-    qr = url_qr_image(channel.url, badge_qr_side(profile), min_module_px=3)
+    qr = url_qr_image(channel.url, badge_qr_side(profile))
     badge = _Badge(profile, "JOIN", "MY MESH", channel.radio, [channel.action], qr)
     badge.stack([badge.name_lines(channel.title, 72, 32, 44, 22)])
     return badge.ink
