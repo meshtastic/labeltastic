@@ -566,21 +566,31 @@ def render_channel_round(channel, profile):
 # like a stick-on HELLO name tag, so it reads along the feed and turns onto the head like
 # the long card. Below 60 mm the 30 mm card fits better; from 80 mm the long card takes over.
 BADGE_MIN_LEN_PX = 476
-# Ink keeps 2 mm from the die-cut ends, where the gap sensor's slack lands.
+# The black band and strip are inset from the label's edges with rounded corners, so the white
+# border around them stays even however the label sits on the head: 2 mm from the die-cut ends,
+# where the gap sensor's slack lands, and 1 mm across, where the 48 mm head already leaves about
+# 1 mm of the 50 mm stock blank.
 BADGE_END_PX = 16
+BADGE_EDGE_PX = 8
+BADGE_RADIUS_PX = 14
+# Text inside the black keeps this far from its rounded ends.
+BADGE_PAD_PX = 12
 # The black band across the top: a big word over a small line.
 BADGE_BAND_PX = 84
-BADGE_HEADLINE = (54, 34)  # largest size, vertical centre
-BADGE_SUBLINE = (20, 70)
+BADGE_HEADLINE = (46, 30)  # largest size, vertical centre below the band's top
+BADGE_SUBLINE = (26, 66)
+# White text on black fills in as the black spreads on thermal paper, so the small lines are
+# set no smaller than 26 dots (about 3 mm), where the bold face's strokes stay open.
+BADGE_STRIP_TEXT_PX = 28
 # The long name's line under the band, the label's full width.
-BADGE_TOP_LINE_PX = 58
-BADGE_TOP_LINE_SIZE = (48, 18)  # largest and smallest
+BADGE_TOP_LINE_PX = 50
+BADGE_TOP_LINE_SIZE = (42, 18)  # largest and smallest
 # The black strip along the bottom, as on a printed name tag, with the node ID (or what
 # scanning does) in white and the mark at the right.
-BADGE_STRIP_PX = 40
-BADGE_LOGO_PX = 24
+BADGE_STRIP_PX = 38
+BADGE_LOGO_PX = 22
 # The QR fills the body between the long name and the strip, less this much above and
-# below: 194 dots on 50x70, 4 per module for a keyed contact as on the 30 mm card.
+# below: 188 dots on 50x70, 4 per module for a keyed contact as on the 30 mm card.
 BADGE_QR_INSET_PX = 4
 BADGE_GAP_PX = 12  # between the names and the QR
 
@@ -594,31 +604,45 @@ class _Badge:
         self.w, self.h = profile.die_len_px, profile.head_px
         self.ink = Image.new("L", (self.w, self.h), 255)
         self.d = ImageDraw.Draw(self.ink)
-        band_room = self.w - 2 * BADGE_END_PX
-        self.d.rectangle([0, 0, self.w - 1, BADGE_BAND_PX - 1], fill=0)
-        for text, (start, y) in ((headline, BADGE_HEADLINE), (subline, BADGE_SUBLINE)):
-            text, size = fit(self.d, text, band_room, start, min_size=12)
-            self.d.text((self.w // 2, y), text, font=text_font(size), anchor="mm", fill=255)
+        left, right = BADGE_END_PX, self.w - BADGE_END_PX
+        full_room = right - left
+        inner_room = full_room - 2 * BADGE_PAD_PX
 
-        strip_top = self.h - BADGE_STRIP_PX
-        self.d.rectangle([0, strip_top, self.w - 1, self.h - 1], fill=0)
+        band_top = BADGE_EDGE_PX
+        band_bottom = band_top + BADGE_BAND_PX
+        self.d.rounded_rectangle(
+            [left, band_top, right - 1, band_bottom - 1], BADGE_RADIUS_PX, fill=0
+        )
+        for text, (start, y) in ((headline, BADGE_HEADLINE), (subline, BADGE_SUBLINE)):
+            self._white(text, start, (self.w // 2, band_top + y), inner_room, "mm")
+
+        strip_bottom = self.h - BADGE_EDGE_PX
+        strip_top = strip_bottom - BADGE_STRIP_PX
+        self.d.rounded_rectangle(
+            [left, strip_top, right - 1, strip_bottom - 1], BADGE_RADIUS_PX, fill=0
+        )
         logo = mpwrd_logo(BADGE_LOGO_PX, invert=True, frame=False)
         strip_y = strip_top + BADGE_STRIP_PX // 2
-        self.ink.paste(logo, (self.w - BADGE_END_PX - logo.width, strip_y - logo.height // 2))
-        room = band_room - logo.width - 12
-        text, size = fit(self.d, first_fitting(self.d, strip, room, 16), room, 26, min_size=12)
-        self.d.text((BADGE_END_PX, strip_y), text, font=text_font(size), anchor="lm", fill=255)
+        self.ink.paste(logo, (right - BADGE_PAD_PX - logo.width, strip_y - logo.height // 2))
+        room = inner_room - logo.width - 12
+        line = first_fitting(self.d, strip, room, 16)
+        self._white(line, BADGE_STRIP_TEXT_PX, (left + BADGE_PAD_PX, strip_y), room, "lm")
 
         start, smallest = BADGE_TOP_LINE_SIZE
-        text, size = fit(self.d, top_line, band_room, start, min_size=smallest)
-        x = BADGE_END_PX + round((band_room - mixed_len(self.d, text, size)) / 2)
-        draw_mixed(self.d, (x, BADGE_BAND_PX + BADGE_TOP_LINE_PX // 2 + 2), text, size, 0)
+        text, size = fit(self.d, top_line, full_room, start, min_size=smallest)
+        x = left + round((full_room - mixed_len(self.d, text, size)) / 2)
+        draw_mixed(self.d, (x, band_bottom + BADGE_TOP_LINE_PX // 2 + 2), text, size, 0)
 
-        self.body_top, self.body_bottom = BADGE_BAND_PX + BADGE_TOP_LINE_PX, strip_top
-        qr_x = self.w - BADGE_END_PX - qr.width
+        self.body_top, self.body_bottom = band_bottom + BADGE_TOP_LINE_PX, strip_top
+        qr_x = right - qr.width
         self.ink.paste(qr, (qr_x, self.body_top + BADGE_QR_INSET_PX))
-        self.x = BADGE_END_PX
+        self.x = left
         self.room = qr_x - BADGE_GAP_PX - self.x
+
+    def _white(self, text, start, xy, room, anchor):
+        """White text on the black, as large as fits `room` from `start`."""
+        text, size = fit(self.d, text, room, start, min_size=12)
+        self.d.text(xy, text, font=text_font(size), anchor=anchor, fill=255)
 
     def line(self, text, start, y, min_size=12):
         """`text` centred in the name column at `y`, as large as fits from `start`."""
@@ -652,7 +676,7 @@ class _Badge:
 
 
 def badge_qr_side(profile):
-    body = profile.head_px - BADGE_BAND_PX - BADGE_TOP_LINE_PX - BADGE_STRIP_PX
+    body = profile.head_px - 2 * BADGE_EDGE_PX - BADGE_BAND_PX - BADGE_TOP_LINE_PX - BADGE_STRIP_PX
     return body - 2 * BADGE_QR_INSET_PX
 
 
