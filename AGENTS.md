@@ -25,6 +25,7 @@ contact.py                                                  contact_url ──�
 | `kiosk.py` | mesh subscriptions, per-node cooldown, job queue, printer/radio watchdogs |
 | `printing.py` | the print sequence, retries, and `dump_packets` for dry runs |
 | `profiles.py` | the printer/stock table, layout selection, rotation onto the head |
+| `ctp500.py` | the CTP-500: ESC/POS raster over Bluetooth, no Niimbot code |
 | `render.py` | the name tag layouts, and the connect and channel labels built on them |
 | `links.py` | the connect and channel links, and what their labels say about them |
 | `logo.py` | the M-PWRD mark, drawn from SVG coordinates with PIL primitives |
@@ -50,6 +51,9 @@ contact.py                                                  contact_url ──�
   only* — the printed text keeps the full name.
 - **The v3+ print path is forced per family, not per printer.** `min_protocol` exists because
   the B1 ACKs the legacy sequence and then prints blank.
+- **`Profile.protocol` picks the driver.** `escpos` (the CTP-500) goes to `ctp500.py` and
+  never reaches niimprint: no heartbeat, RFID or completion status, so a sent job counts as
+  printed. Closing the link drops unprinted data, which is why it waits before closing.
 - **Nothing may raise inside a pubsub subscriber.** A raising subscriber kills the meshtastic
   reader thread and the kiosk goes deaf with no error. Every `on_*` wraps its body.
 

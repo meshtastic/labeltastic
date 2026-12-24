@@ -52,6 +52,7 @@ class Profile:
     min_protocol: int  # force the v3+ print path even if the printer lies
     desc: str
     round_die: bool = False  # the die-cut labels are circles (--round)
+    protocol: str = "niimbot"  # or "escpos": the CTP-500, driven by ctp500.py
 
     def __post_init__(self):
         # _encode_image_counted splits the black-pixel counts over thirds of the
@@ -88,6 +89,20 @@ PROFILES = {
         max_density=5,
         min_protocol=3,
         desc="48 mm head, 50 mm wide die-cut labels: 30 mm, 80 mm or 50 mm round",
+    ),
+    "ctp500": Profile(
+        name="ctp500",
+        head_px=384,
+        die_len_px=236,
+        # Same head as the B1, so the same cards. No known command finds a label gap:
+        # every roll is treated as continuous and the badge is torn off.
+        die_layout=Layout(render_card, 0, "card 48x30"),
+        roll_layout=Layout(render_card, 0, "card 48x30"),
+        default_label_type=3,
+        max_density=5,
+        min_protocol=0,
+        desc="48 mm head, Bluetooth only, continuous paper or sticker roll",
+        protocol="escpos",
     ),
 }
 
@@ -135,6 +150,8 @@ KIND_LAYOUTS = {
     ("connect", "b1"): Layout(render_connect_card, 0, "connect card 50x30"),
     ("channel", "d110"): Layout(render_channel_compact, 90, "compact channel label"),
     ("channel", "b1"): Layout(render_channel_card, 0, "channel card 50x30"),
+    ("connect", "ctp500"): Layout(render_connect_card, 0, "connect card 48x30"),
+    ("channel", "ctp500"): Layout(render_channel_card, 0, "channel card 48x30"),
 }
 
 
@@ -153,6 +170,8 @@ B1_ROUND_LAYOUTS = {
 
 
 def pick_layout(profile, label_type, kind="name-tag"):
+    if profile.name == "ctp500" and profile.die_len_px >= CARD_LONG_LEN_PX:
+        return B1_LONG_LAYOUTS[kind]
     if profile.name == "b1" and profile.round_die:
         return B1_ROUND_LAYOUTS[kind]
     if profile.name == "b1" and profile.die_len_px >= CARD_LONG_LEN_PX:

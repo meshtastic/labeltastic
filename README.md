@@ -84,6 +84,27 @@ runs the real bitmap encoder over it, reporting packet count and per-third
 pixel counts — the only check on the wire format you can make without the
 printer in front of you.
 
+### CTP-500 (not yet printed on real hardware)
+
+`--printer ctp500` drives the Core Innovations CTP-500, a 48 mm (384 dot) thermal
+printer that speaks ESC/POS over Bluetooth serial rather than the Niimbot protocol:
+
+```bash
+labeltastic --sample --dry-run --printer ctp500                         # render only
+labeltastic --sample --printer ctp500 --printer-port AA:BB:CC:DD:EE:FF  # one test print
+```
+
+- It prints the B1's card, 30 mm long, or the larger one with `--label-length 80`.
+  There is no known command to find a label gap, so every roll counts as continuous
+  and `--die-cut` is refused. Tear the badge off.
+- Bluetooth only, from Linux with the system Python: the Python builds uv downloads
+  have no Bluetooth sockets. Disconnect the phone app first.
+- The printer never confirms a print. labeltastic holds the link open for up to 7 s
+  after sending, because closing it discards whatever has not printed yet.
+- Some printers sold as CTP-500 speak a different protocol (frames starting `51 78`)
+  and are not supported. labeltastic warns when a printer does not answer the ESC/POS
+  status request.
+
 ### Connect and channel labels
 
 `--label` prints something other than a name tag, once, with `--test` or `--sample`.
