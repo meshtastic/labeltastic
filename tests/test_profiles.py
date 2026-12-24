@@ -27,7 +27,7 @@ def dummy_layout(rotate_cw=0):
     return Layout(lambda node, profile: None, rotate_cw, "dummy")
 
 
-@pytest.mark.parametrize("name", sorted(PROFILES))
+@pytest.mark.parametrize("name", sorted(n for n, p in PROFILES.items() if p.protocol == "niimbot"))
 def test_head_width_divides_into_thirds_of_whole_bytes(name):
     # _encode_image_counted drops the per-third black-pixel counts unless
     # ceil(width/8) % 3 == 0, and the printer ACKs the countless rows anyway.

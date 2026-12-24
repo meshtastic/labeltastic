@@ -36,6 +36,14 @@ def build_job(img, density):
     return INIT + DARKNESS + bytes([density * 5]) + header + dots.tobytes() + FEED
 
 
+def describe(img, density):
+    job = build_job(img, density)
+    return (
+        f"{len(job)} byte ESC/POS job for {img.width}x{img.height}, "
+        f"{drain_seconds(job):.1f} s to drain"
+    )
+
+
 def drain_seconds(job):
     return min(len(job), BUFFER_BYTES) / DRAIN_BYTES_PER_S + DRAIN_MARGIN_S
 
@@ -86,3 +94,4 @@ def print_image(address, img, density):
         sock.settimeout(SEND_TIMEOUT_S)
         sock.sendall(job)
         time.sleep(drain_seconds(job))
+    print("  sent (this printer does not confirm a print)")

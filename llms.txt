@@ -23,6 +23,7 @@
 - [src/labeltastic/profiles.py](src/labeltastic/profiles.py): printer/stock table, layout
   selection, and rotation onto the head
 - [src/labeltastic/ctp500.py](src/labeltastic/ctp500.py): the CTP-500, ESC/POS over Bluetooth (`--printer ctp500`)
+- [src/labeltastic/gameboy.py](src/labeltastic/gameboy.py): the Game Boy Printer behind an Arduino (`--printer gameboy`)
 - [src/labeltastic/contact.py](src/labeltastic/contact.py): SharedContact URL and the QR
 - [src/labeltastic/logo.py](src/labeltastic/logo.py): the M-PWRD mark, drawn with PIL primitives
 - [src/labeltastic/ports.py](src/labeltastic/ports.py): telling the radio and printer apart by USB id

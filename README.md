@@ -105,6 +105,24 @@ labeltastic --sample --printer ctp500 --printer-port AA:BB:CC:DD:EE:FF  # one te
   and are not supported. labeltastic warns when a printer does not answer the ESC/POS
   status request.
 
+### Game Boy Printer (not yet printed on real hardware)
+
+`--printer gameboy` prints on Nintendo's Game Boy Printer, through an Arduino Uno wired to
+a link cable and running the sketch from
+[PC-to-Game-Boy-Printer-interface](https://github.com/Raphael-Boichot/PC-to-Game-Boy-Printer-interface),
+which also has the wiring:
+
+```bash
+labeltastic --sample --dry-run --printer gameboy                          # render only
+labeltastic --sample --printer gameboy --printer-port /dev/serial/by-id/...  # one test print
+```
+
+- The badge is 160 dots wide and 256 long: the band, names and node ID over a contact QR
+  at 3 dots per module. It goes out as two prints that join above the QR.
+- It needs `--printer-port`: an Arduino clone with a CH340 looks the same as an older D110.
+- The printer reports a paper jam, low battery or bad data, and when it has finished, so
+  "printed!" means it said so.
+
 ### Connect and channel labels
 
 `--label` prints something other than a name tag, once, with `--test` or `--sample`.
