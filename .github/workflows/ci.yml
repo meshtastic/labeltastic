@@ -85,6 +85,7 @@ jobs:
             uv run labeltastic --sample --dry-run $args --out "badge-$name.png"
           done
           uv run labeltastic --sample --dry-run --printer ctp500 --out badge-printerctp500.png
+          uv run labeltastic --sample --dry-run --printer gameboy --out badge-printergameboy.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rendered-badges

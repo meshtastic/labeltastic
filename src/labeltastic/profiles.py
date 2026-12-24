@@ -10,16 +10,20 @@ from PIL import Image
 
 from .render import (
     CARD_LONG_LEN_PX,
+    GAMEBOY_LEN_PX,
     ROUND_MM,
     render_banner,
     render_card,
     render_channel_card,
     render_channel_compact,
+    render_channel_gameboy,
     render_channel_round,
     render_compact,
     render_connect_card,
     render_connect_compact,
+    render_connect_gameboy,
     render_connect_round,
+    render_gameboy,
     render_round,
 )
 
@@ -52,7 +56,7 @@ class Profile:
     min_protocol: int  # force the v3+ print path even if the printer lies
     desc: str
     round_die: bool = False  # the die-cut labels are circles (--round)
-    protocol: str = "niimbot"  # or "escpos": the CTP-500, driven by ctp500.py
+    protocol: str = "niimbot"  # or a printing.DRIVERS key
 
     def __post_init__(self):
         # _encode_image_counted splits the black-pixel counts over thirds of the
@@ -60,7 +64,7 @@ class Profile:
         # off a byte boundary additionally shift every row (its to_bytes right-
         # aligns). Both are blank or garbled prints with no error, so refuse the
         # geometry here rather than debug it on the label roll.
-        if self.head_px % 24:
+        if self.protocol == "niimbot" and self.head_px % 24:
             raise ValueError(f"{self.name}: head_px must be a multiple of 24, got {self.head_px}")
 
 
@@ -103,6 +107,18 @@ PROFILES = {
         min_protocol=0,
         desc="48 mm head, Bluetooth only, continuous paper or sticker roll",
         protocol="escpos",
+    ),
+    "gameboy": Profile(
+        name="gameboy",
+        head_px=160,
+        die_len_px=GAMEBOY_LEN_PX,
+        die_layout=Layout(render_gameboy, 0, "Game Boy badge"),
+        roll_layout=Layout(render_gameboy, 0, "Game Boy badge"),
+        default_label_type=3,
+        max_density=5,
+        min_protocol=0,
+        desc="Game Boy Printer behind an Arduino on USB, 38 mm roll",
+        protocol="gameboy",
     ),
 }
 
@@ -152,6 +168,8 @@ KIND_LAYOUTS = {
     ("channel", "b1"): Layout(render_channel_card, 0, "channel card 50x30"),
     ("connect", "ctp500"): Layout(render_connect_card, 0, "connect card 48x30"),
     ("channel", "ctp500"): Layout(render_channel_card, 0, "channel card 48x30"),
+    ("connect", "gameboy"): Layout(render_connect_gameboy, 0, "Game Boy connect badge"),
+    ("channel", "gameboy"): Layout(render_channel_gameboy, 0, "Game Boy channel badge"),
 }
 
 

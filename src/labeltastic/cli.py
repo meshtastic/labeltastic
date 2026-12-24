@@ -18,6 +18,9 @@ A third speaks ESC/POS over Bluetooth instead:
   ctp500  Core Innovations CTP-500, 48 mm head. The B1's card on a continuous
         roll: --printer ctp500 --printer-port <its Bluetooth address>
 
+And a Game Boy Printer, through an Arduino on USB:
+  gameboy  --printer gameboy --printer-port <the Arduino's serial port>
+
 Usage on the Pi:
   labeltastic --printer-port /dev/ttyACM1          # radio on auto serial
   labeltastic --tcp localhost --printer-port ...   # meshtasticd
@@ -202,6 +205,13 @@ def main():
         if not args.dry_run and not args.printer_addr:
             p.error(f"--printer {profile.name} needs --printer-port <its Bluetooth address>")
         args.conn = "bluetooth"
+    if profile.protocol == "gameboy":
+        if args.conn == "bluetooth":
+            p.error("the Game Boy Printer is reached through an Arduino on USB")
+        if args.die_cut or args.label_length:
+            p.error("the Game Boy badge has one length, on a continuous roll")
+        if not args.dry_run and not args.printer_addr:
+            p.error("--printer gameboy needs --printer-port <the Arduino's serial port>")
     args.conn = args.conn or "usb"
     if args.density > profile.max_density:
         print(

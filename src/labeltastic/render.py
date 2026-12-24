@@ -560,3 +560,71 @@ def render_channel_round(channel, profile):
     tag.line(channel.radio, ROUND_MIDDLE)
     tag.line(channel.action, ROUND_BOTTOM)
     return tag.label()
+
+
+# The Game Boy Printer's badge: 160 dots wide and read across the head. The text takes the
+# first of its two prints and the QR the whole of the second (gameboy.print_jobs).
+GAMEBOY_LEN_PX = 256
+GAMEBOY_QR_PX = 144  # 3 dots per module for a keyed contact
+GAMEBOY_BAND_PX = 28
+GAMEBOY_EDGE_PX = 4
+GAMEBOY_TITLE = (34, 47)  # largest size, vertical centre
+GAMEBOY_MIDDLE = (20, 78)
+GAMEBOY_WRAPPED = (15, 11, 14)  # largest and smallest size, line pitch
+GAMEBOY_BOTTOM_Y = 101
+GAMEBOY_LOGO_PX = 16
+
+
+def _gameboy(profile, header, title, middle, bottom, qr):
+    """`bottom` is the last line's wordings, longest first."""
+    w, e = profile.head_px, GAMEBOY_EDGE_PX
+    label = Image.new("L", (w, profile.die_len_px), 255)
+    d = ImageDraw.Draw(label)
+    band(label, d, 0, 0, w, GAMEBOY_BAND_PX, header, 26)
+    room = w - 2 * e
+
+    def centred(text, size, y):
+        draw_mixed(d, (round((w - mixed_len(d, text, size)) / 2), y), text, size, 0)
+
+    start, y = GAMEBOY_TITLE
+    centred(*fit(d, title, room, start, min_size=12), y)
+    start, y = GAMEBOY_MIDDLE
+    largest, smallest, pitch = GAMEBOY_WRAPPED
+    text, size = fit(d, middle, room, start, min_size=smallest)
+    lines = wrap_two(d, middle, room, largest, smallest) if size < largest else None
+    if lines:
+        (a, b), size = lines
+        centred(a, size, y - pitch // 2)
+        centred(b, size, y + pitch // 2)
+    else:
+        centred(text, size, y)
+
+    logo = mpwrd_logo(GAMEBOY_LOGO_PX, frame=False)
+    label.paste(logo, (w - e - logo.width, GAMEBOY_BOTTOM_Y - logo.height // 2))
+    room -= logo.width + 6
+    text, size = fit(d, first_fitting(d, bottom, room, 12), room, 16, min_size=11)
+    draw_mixed(d, (e, GAMEBOY_BOTTOM_Y), text, size, 0)
+    label.paste(qr, ((w - qr.width) // 2, label.height - qr.height))
+    return label
+
+
+def render_gameboy(node, profile):
+    """Name tag for the Game Boy Printer: HELLO MY NODE IS band, the names and node ID, and
+    the contact QR under them."""
+    short, long_, nid = name_lines(node)
+    qr = qr_image(node, GAMEBOY_QR_PX, min_module_px=3)
+    return _gameboy(profile, "HELLO MY NODE IS", short, long_, [nid], qr)
+
+
+def render_connect_gameboy(node, profile):
+    """The Game Boy badge with the node's connect link as its QR."""
+    connect = node["connect"]
+    short, long_, nid = name_lines(node)
+    qr = url_qr_image(connect.url, GAMEBOY_QR_PX, min_module_px=3)
+    return _gameboy(profile, "SCAN TO CONNECT", short, long_, connect.compact_lines(nid), qr)
+
+
+def render_channel_gameboy(channel, profile):
+    """The Game Boy badge for a channel set."""
+    qr = url_qr_image(channel.url, GAMEBOY_QR_PX)
+    return _gameboy(profile, "JOIN MY MESH", channel.title, channel.radio, [channel.action], qr)

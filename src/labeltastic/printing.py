@@ -4,10 +4,13 @@
 
 import time
 
-from . import ctp500
+from . import ctp500, gameboy
 from .contact import QRTooDense
 from .ports import close_transport, open_transport
 from .profiles import PROFILES, pick_layout, roll_label_type, to_printer_orientation
+
+# The printers that are not Niimbots, by Profile.protocol.
+DRIVERS = {"escpos": ctp500, "gameboy": gameboy}
 
 
 def dump_packets(img):
@@ -30,15 +33,6 @@ def dump_packets(img):
         print(f"  first packet: {':'.join(f'{b:02x}' for b in pkts[0].to_bytes())}")
 
 
-def dump_escpos(img, density):
-    """dump_packets for the CTP-500: build the real job and report what would go out."""
-    job = ctp500.build_job(img, density)
-    print(
-        f"  encoder: {len(job)} byte ESC/POS job for {img.width}x{img.height}, "
-        f"{ctp500.drain_seconds(job):.1f} s to drain"
-    )
-
-
 def wake_printer(client, tries=4):
     """Heartbeat until the printer answers — nudges a dozing printer awake."""
     for i in range(tries):
@@ -52,9 +46,10 @@ def wake_printer(client, tries=4):
 
 def probe_printer(args):
     """Heartbeat the printer; returns None if healthy, else the error text."""
-    if PROFILES[args.printer].protocol == "escpos":
+    driver = DRIVERS.get(PROFILES[args.printer].protocol)
+    if driver:
         try:
-            ctp500.probe(args.printer_addr)
+            driver.probe(args.printer_addr)
             return None
         except Exception as e:
             return str(e)
@@ -77,7 +72,8 @@ def _kind(args):
     return getattr(args, "label", "name-tag")
 
 
-def print_escpos(node, args, profile, density):
+def print_direct(driver, node, args, profile, density):
+    """Print through one of DRIVERS, which has no roll to ask about."""
     layout = pick_layout(profile, profile.default_label_type, _kind(args))
     try:
         img = to_printer_orientation(layout.render(node, profile), layout, profile, args.flip)
@@ -86,8 +82,8 @@ def print_escpos(node, args, profile, density):
         return False
     for attempt in (1, 2):
         try:
-            ctp500.print_image(args.printer_addr, img, density)
-            print(f"  sent {layout.desc} (this printer does not confirm a print)")
+            print(f"  {layout.desc} ({img.height}px long)")
+            driver.print_image(args.printer_addr, img, density)
             return True
         except Exception as e:
             print(f"print attempt {attempt} failed: {e}")
@@ -96,6 +92,7 @@ def print_escpos(node, args, profile, density):
 
 
 def print_label(node, args, profile):
+    driver = DRIVERS.get(profile.protocol)
     density = min(args.density, profile.max_density)
     if args.dry_run:
         # no printer, so no RFID: fall back the same way roll_label_type would
@@ -113,14 +110,14 @@ def print_label(node, args, profile):
             f"{profile.name} density {density})"
         )
         turned = to_printer_orientation(img, layout, profile, args.flip)
-        if profile.protocol == "escpos":
-            dump_escpos(turned, density)
+        if driver:
+            print(f"  encoder: {driver.describe(turned, density)}")
         else:
             dump_packets(turned)
         return True
 
-    if profile.protocol == "escpos":
-        return print_escpos(node, args, profile, density)
+    if driver:
+        return print_direct(driver, node, args, profile, density)
 
     from ._vendor.niimprint import PrinterClient
     from ._vendor.niimprint.printer import InfoEnum
