@@ -331,7 +331,7 @@ def test_the_50x70_badge_is_a_landscape_name_tag(kind):
     assert (img.size, layout.rotate_cw) == ((556, 384), 90)
     ink = img.point(lambda v: 255 if v < 128 else 0)
     left, top, right, bottom = ink.getbbox()
-    assert (left, top) >= (16, 8) and (right, bottom) <= (556 - 16, 384 - 8)
+    assert left >= 16 and top >= 8 and right <= 556 - 16 and bottom <= 384 - 8
     # The band and strip are black inside, and their rounded corners leave the corner white.
     assert img.getpixel((20, 50)) < 128 and img.getpixel((500, 88)) < 128
     assert img.getpixel((20, 357)) < 128 and img.getpixel((16, 8)) >= 128

@@ -116,7 +116,7 @@ def main():
         default=None,
         metavar="MM",
         help="die-cut label length along the feed, in mm (default: the printer's stock, "
-        "30 mm on the D110); the compact layout stretches to fit, and the B1 prints an "
+        "30 mm on the D110); the compact layout stretches to fit, and the B1 prints a "
         "landscape name tag from 60 mm (50x70 stock) and a larger card from 80 mm up",
     )
     p.add_argument(
