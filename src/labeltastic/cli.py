@@ -12,7 +12,8 @@ public key included, so the contact imports as PKC-verifiable.
 Two printers, picked with --printer (see PROFILES):
   d110  12 mm head. Dynamic-length banner on a continuous roll, or --die-cut
         for gap-sensed 30x15 mm labels (compact layout).
-  b1    48 mm head. Landscape card on 50x30 mm labels.
+  b1    48 mm head. Landscape card on 50x30 mm labels, a landscape name tag
+        on 50x70 (--label-length 70), more with --label-length and --round.
 
 Usage on the Pi:
   labeltastic --printer-port /dev/ttyACM1          # radio on auto serial
@@ -116,7 +117,7 @@ def main():
         metavar="MM",
         help="die-cut label length along the feed, in mm (default: the printer's stock, "
         "30 mm on the D110); the compact layout stretches to fit, and the B1 prints a "
-        "larger card from 80 mm up",
+        "landscape name tag from 60 mm (50x70 stock) and a larger card from 80 mm up",
     )
     p.add_argument(
         "--round",

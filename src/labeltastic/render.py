@@ -560,3 +560,159 @@ def render_channel_round(channel, profile):
     tag.line(channel.radio, ROUND_MIDDLE)
     tag.line(channel.action, ROUND_BOTTOM)
     return tag.label()
+
+
+# The name tag badge on 50 mm wide stock from 60 mm long (50x70 is the one sold): landscape,
+# like a stick-on HELLO name tag, so it reads along the feed and turns onto the head like
+# the long card. Below 60 mm the 30 mm card fits better; from 80 mm the long card takes over.
+BADGE_MIN_LEN_PX = 476
+# The black band and strip are inset from the label's edges with rounded corners, so the white
+# border around them stays even however the label sits on the head: 2 mm from the die-cut ends,
+# where the gap sensor's slack lands, and 1 mm across, where the 48 mm head already leaves about
+# 1 mm of the 50 mm stock blank.
+BADGE_END_PX = 16
+BADGE_EDGE_PX = 8
+BADGE_RADIUS_PX = 14
+# Text inside the black keeps this far from its rounded ends.
+BADGE_PAD_PX = 12
+# The black band across the top: a big word over a small line.
+BADGE_BAND_PX = 84
+BADGE_HEADLINE = (46, 30)  # largest size, vertical centre below the band's top
+BADGE_SUBLINE = (26, 66)
+# White text on black fills in as the black spreads on thermal paper, so the small lines are
+# set no smaller than 26 dots (about 3 mm), where the bold face's strokes stay open.
+BADGE_STRIP_TEXT_PX = 28
+# The long name's line under the band, the label's full width.
+BADGE_TOP_LINE_PX = 50
+BADGE_TOP_LINE_SIZE = (42, 18)  # largest and smallest
+# The black strip along the bottom, as on a printed name tag, with the node ID (or what
+# scanning does) in white and the mark at the right.
+BADGE_STRIP_PX = 38
+BADGE_LOGO_PX = 22
+# The QR fills the body between the long name and the strip, less this much above and
+# below: 188 dots on 50x70, 4 per module for a keyed contact as on the 30 mm card.
+BADGE_QR_INSET_PX = 4
+BADGE_GAP_PX = 12  # between the names and the QR
+
+
+class _Badge:
+    """What every badge shares: the top band, a full-width line under it, the bottom strip
+    with the mark, and the QR at the right of the body; the column left of it is for the
+    big name."""
+
+    def __init__(self, profile, headline, subline, top_line, strip, qr):
+        self.w, self.h = profile.die_len_px, profile.head_px
+        self.ink = Image.new("L", (self.w, self.h), 255)
+        self.d = ImageDraw.Draw(self.ink)
+        left, right = BADGE_END_PX, self.w - BADGE_END_PX
+        full_room = right - left
+        inner_room = full_room - 2 * BADGE_PAD_PX
+
+        band_top = BADGE_EDGE_PX
+        band_bottom = band_top + BADGE_BAND_PX
+        self.d.rounded_rectangle(
+            [left, band_top, right - 1, band_bottom - 1], BADGE_RADIUS_PX, fill=0
+        )
+        for text, (start, y) in ((headline, BADGE_HEADLINE), (subline, BADGE_SUBLINE)):
+            self._white(text, start, (self.w // 2, band_top + y), inner_room, "mm")
+
+        strip_bottom = self.h - BADGE_EDGE_PX
+        strip_top = strip_bottom - BADGE_STRIP_PX
+        self.d.rounded_rectangle(
+            [left, strip_top, right - 1, strip_bottom - 1], BADGE_RADIUS_PX, fill=0
+        )
+        logo = mpwrd_logo(BADGE_LOGO_PX, invert=True, frame=False)
+        strip_y = strip_top + BADGE_STRIP_PX // 2
+        self.ink.paste(logo, (right - BADGE_PAD_PX - logo.width, strip_y - logo.height // 2))
+        room = inner_room - logo.width - 12
+        line = first_fitting(self.d, strip, room, 16)
+        self._white(line, BADGE_STRIP_TEXT_PX, (left + BADGE_PAD_PX, strip_y), room, "lm")
+
+        start, smallest = BADGE_TOP_LINE_SIZE
+        text, size = fit(self.d, top_line, full_room, start, min_size=smallest)
+        x = left + round((full_room - mixed_len(self.d, text, size)) / 2)
+        draw_mixed(self.d, (x, band_bottom + BADGE_TOP_LINE_PX // 2 + 2), text, size, 0)
+
+        self.body_top, self.body_bottom = band_bottom + BADGE_TOP_LINE_PX, strip_top
+        qr_x = right - qr.width
+        self.ink.paste(qr, (qr_x, self.body_top + BADGE_QR_INSET_PX))
+        self.x = left
+        self.room = qr_x - BADGE_GAP_PX - self.x
+
+    def _white(self, text, start, xy, room, anchor):
+        """White text on the black, as large as fits `room` from `start`."""
+        text, size = fit(self.d, text, room, start, min_size=12)
+        self.d.text(xy, text, font=text_font(size), anchor=anchor, fill=255)
+
+    def line(self, text, start, y, min_size=12):
+        """`text` centred in the name column at `y`, as large as fits from `start`."""
+        text, size = fit(self.d, text, self.room, start, min_size=min_size)
+        x = self.x + round((self.room - mixed_len(self.d, text, size)) / 2)
+        draw_mixed(self.d, (x, y), text, size, 0)
+        return size
+
+    def name_lines(self, text, start, wrap_below, wrap_start, wrap_min):
+        """A name's lines and size: one line, or two rather than one smaller than
+        `wrap_below`."""
+        _, size = fit(self.d, text, self.room, start, min_size=wrap_min)
+        if size < wrap_below:
+            wrapped = wrap_two(self.d, text, self.room, wrap_start, wrap_min)
+            if wrapped:
+                return list(wrapped[0]), wrapped[1]
+        text, size = fit(self.d, text, self.room, start, min_size=wrap_min)
+        return [text], size
+
+    def stack(self, blocks):
+        """Blocks of (lines, size) centred as one in the body: 4 dots between lines, 10
+        between blocks."""
+        heights = [len(lines) * size + (len(lines) - 1) * 4 for lines, size in blocks]
+        total = sum(heights) + 10 * (len(blocks) - 1)
+        y = self.body_top + (self.body_bottom - self.body_top - total) // 2
+        for lines, size in blocks:
+            for line in lines:
+                self.line(line, size, y + size // 2, min_size=size)
+                y += size + 4
+            y += 10 - 4
+
+
+def badge_qr_side(profile):
+    body = profile.head_px - 2 * BADGE_EDGE_PX - BADGE_BAND_PX - BADGE_TOP_LINE_PX - BADGE_STRIP_PX
+    return body - 2 * BADGE_QR_INSET_PX
+
+
+def render_badge(node, profile):
+    """Name tag for 50x70 labels, laid out like a stick-on one: a HELLO / MY NODE IS band
+    across the top, the long name the full width under it, the short name big on the left
+    and the contact QR on the right, and the node ID and mark in a strip along the bottom."""
+    short, long_, nid = name_lines(node)
+    qr = qr_image(node, badge_qr_side(profile), min_module_px=4)
+    badge = _Badge(profile, "HELLO", "MY NODE IS", long_, [nid], qr)
+    badge.stack([badge.name_lines(short, 110, 44, 64, 40)])
+    return badge.ink
+
+
+def render_connect_badge(node, profile):
+    """The badge with the node's connect link as its QR, a SCAN / TO CONNECT band, and how
+    scanning connects under the short name."""
+    connect = node["connect"]
+    short, long_, nid = name_lines(node)
+    qr = url_qr_image(connect.url, badge_qr_side(profile), min_module_px=3)
+    badge = _Badge(profile, "SCAN", "TO CONNECT", long_, [nid], qr)
+    how = first_fitting(badge.d, connect.card_lines(), badge.room, 16)
+    badge.stack(
+        [
+            badge.name_lines(short, 96, 40, 56, 36),
+            badge.name_lines(how, 20, 0, 20, 12),
+        ]
+    )
+    return badge.ink
+
+
+def render_channel_badge(channel, profile):
+    """A channel set on 50x70: a JOIN / MY MESH band, region and preset the full width
+    under it, the channel's name big on the left and the QR on the right, and what scanning
+    does in the bottom strip."""
+    qr = url_qr_image(channel.url, badge_qr_side(profile))
+    badge = _Badge(profile, "JOIN", "MY MESH", channel.radio, [channel.action], qr)
+    badge.stack([badge.name_lines(channel.title, 72, 32, 44, 22)])
+    return badge.ink

@@ -9,14 +9,18 @@ from dataclasses import dataclass, replace
 from PIL import Image
 
 from .render import (
+    BADGE_MIN_LEN_PX,
     CARD_LONG_LEN_PX,
     ROUND_MM,
+    render_badge,
     render_banner,
     render_card,
+    render_channel_badge,
     render_channel_card,
     render_channel_compact,
     render_channel_round,
     render_compact,
+    render_connect_badge,
     render_connect_card,
     render_connect_compact,
     render_connect_round,
@@ -87,7 +91,7 @@ PROFILES = {
         default_label_type=1,  # 50x30 is die-cut; type 3 would drift every label
         max_density=5,
         min_protocol=3,
-        desc="48 mm head, 50 mm wide die-cut labels: 30 mm, 80 mm or 50 mm round",
+        desc="48 mm head, 50 mm wide die-cut labels: 30, 70 or 80 mm long, or 50 mm round",
     ),
 }
 
@@ -145,6 +149,12 @@ B1_LONG_LAYOUTS = {
     "connect": Layout(render_connect_card, 90, "connect card 50x80"),
     "channel": Layout(render_channel_card, 90, "channel card 50x80"),
 }
+# 50x70 and the like: a landscape badge like a stick-on name tag, read along the feed.
+B1_BADGE_LAYOUTS = {
+    "name-tag": Layout(render_badge, 90, "badge 50x70"),
+    "connect": Layout(render_connect_badge, 90, "connect badge 50x70"),
+    "channel": Layout(render_channel_badge, 90, "channel badge 50x70"),
+}
 B1_ROUND_LAYOUTS = {
     "name-tag": Layout(render_round, 0, "round name tag"),
     "connect": Layout(render_connect_round, 0, "round connect label"),
@@ -157,6 +167,8 @@ def pick_layout(profile, label_type, kind="name-tag"):
         return B1_ROUND_LAYOUTS[kind]
     if profile.name == "b1" and profile.die_len_px >= CARD_LONG_LEN_PX:
         return B1_LONG_LAYOUTS[kind]
+    if profile.name == "b1" and profile.die_len_px >= BADGE_MIN_LEN_PX:
+        return B1_BADGE_LAYOUTS[kind]
     if kind != "name-tag":
         return KIND_LAYOUTS[(kind, profile.name)]
     return profile.die_layout if label_type in (1, 2) else profile.roll_layout

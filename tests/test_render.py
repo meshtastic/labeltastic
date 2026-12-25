@@ -231,7 +231,14 @@ def subject(kind, url=None):
 KIND_CASES = [
     (kind, printer, mm)
     for kind in LABEL_KINDS
-    for printer, mm in (("d110", 30), ("d110", 40), ("b1", 30), ("b1", 80), ("b1", "round"))
+    for printer, mm in (
+        ("d110", 30),
+        ("d110", 40),
+        ("b1", 30),
+        ("b1", 70),
+        ("b1", 80),
+        ("b1", "round"),
+    )
 ]
 
 
@@ -306,6 +313,42 @@ def test_the_80_mm_card_is_the_30_mm_card_scaled_to_the_head():
     qr = img.crop((636 - 26 - 305, 65 + 7, 636 - 26, 65 + 7 + 305))
     ink = qr.point(lambda v: 255 if v < 128 else 0).getbbox()
     assert ink and ink[2] - ink[0] >= 37 * 6
+
+
+@needs_a_text_font
+@pytest.mark.parametrize("kind", LABEL_KINDS)
+def test_the_50x70_badge_is_a_landscape_name_tag(kind):
+    # Read along the feed like a stick-on name tag: 556 x 384. The black band across the top
+    # and the strip along the bottom are rounded and inset 2 mm from the die-cut ends and
+    # 1 mm across, so no ink reaches the label's edges, even for a long name that has to
+    # shrink.
+    profile = with_label_length(PROFILES["b1"], 70)
+    layout = pick_layout(profile, 1, kind)
+    node = subject(kind)
+    if kind != "channel":
+        node = {**node, "user": {**node["user"], "longName": "W" * 39}}
+    img = layout.render(node, profile)
+    assert (img.size, layout.rotate_cw) == ((556, 384), 90)
+    ink = img.point(lambda v: 255 if v < 128 else 0)
+    left, top, right, bottom = ink.getbbox()
+    assert left >= 16 and top >= 8 and right <= 556 - 16 and bottom <= 384 - 8
+    # The band and strip are black inside, and their rounded corners leave the corner white.
+    assert img.getpixel((20, 50)) < 128 and img.getpixel((500, 88)) < 128
+    assert img.getpixel((20, 357)) < 128 and img.getpixel((16, 8)) >= 128
+    body = img.crop((0, 92, 556, 338)).point(lambda v: 255 if v < 128 else 0)
+    left, _, right, _ = body.getbbox()
+    assert left >= 16 and right <= 556 - 16
+
+
+@needs_a_text_font
+def test_the_50x70_badge_qr_gets_four_dots_per_module():
+    # Under the band and the long name, the QR gets 188 dots: a keyed contact gets 4 dots
+    # per module, as on the 30 mm card.
+    profile = with_label_length(PROFILES["b1"], 70)
+    img = pick_layout(profile, 1).render(SAMPLE_NODE, profile)
+    qr = img.crop((556 - 16 - 188, 146, 556 - 16, 334)).point(lambda v: 255 if v < 128 else 0)
+    left, _, right, _ = qr.getbbox()
+    assert right - left >= 37 * 4
 
 
 @needs_a_text_font
