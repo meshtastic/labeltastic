@@ -15,6 +15,10 @@ Two printers, picked with --printer (see PROFILES):
   b1    48 mm head. Landscape card on 50x30 mm labels, a landscape name tag
         on 50x70 (--label-length 70), more with --label-length and --round.
 
+A third speaks ESC/POS over Bluetooth instead:
+  ctp500  Core Innovations CTP-500, 48 mm head. The B1's card on a continuous
+        roll: --printer ctp500 --printer-port <its Bluetooth address>
+
 Usage on the Pi:
   labeltastic --printer-port /dev/ttyACM1          # radio on auto serial
   labeltastic --tcp localhost --printer-port ...   # meshtasticd
@@ -91,7 +95,12 @@ def main():
     p.add_argument(
         "--tcp", default=None, help="meshtasticd host instead of serial (e.g. localhost)"
     )
-    p.add_argument("--conn", choices=["usb", "bluetooth"], default="usb", help="printer connection")
+    p.add_argument(
+        "--conn",
+        choices=["usb", "bluetooth"],
+        default=None,
+        help="printer connection (default: usb, or bluetooth on the ctp500)",
+    )
     p.add_argument(
         "--printer",
         choices=sorted(PROFILES),
@@ -186,6 +195,15 @@ def main():
         profile = with_round_labels(profile)
     if args.label_length:
         profile = with_label_length(profile, args.label_length)
+    if profile.protocol == "escpos":
+        if args.conn == "usb":
+            p.error(f"the {profile.name} prints over Bluetooth only")
+        if args.die_cut:
+            p.error(f"the {profile.name} cannot find label gaps; it prints on continuous rolls")
+        if not args.dry_run and not args.printer_addr:
+            p.error(f"--printer {profile.name} needs --printer-port <its Bluetooth address>")
+        args.conn = "bluetooth"
+    args.conn = args.conn or "usb"
     if args.density > profile.max_density:
         print(
             f"note: {profile.name} maxes out at density {profile.max_density}, "
